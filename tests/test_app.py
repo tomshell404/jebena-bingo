@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import secrets
 from urllib.parse import urlencode
 
 import pytest
@@ -112,12 +113,29 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_settings = client.get("/admin/settings")
         assert r_settings.status_code == 200
 
+        r_backup_page = client.get("/admin/backup")
+        assert r_backup_page.status_code == 200
+
+        r_export = client.get("/admin/backup/export")
+        assert r_export.status_code == 200
+        backup_json = r_export.json()
+        assert "tables" in backup_json
+        assert "users" in backup_json["tables"]
+
+        r_import = client.post(
+            "/admin/backup/import",
+            files={"backup_file": ("backup.json", r_export.content, "application/json")},
+            follow_redirects=False,
+        )
+        assert r_import.status_code == 303
+
         # Browser register & login flow
+        unique_phone = f"09{secrets.randbelow(89999999) + 10000000}"
         r_reg = client.post(
             "/api/auth/register",
             json={
                 "full_name": "Dawit Test",
-                "phone_number": "0911223344",
+                "phone_number": unique_phone,
                 "password": "secret123",
             },
         )
@@ -130,7 +148,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_login_web = client.post(
             "/api/auth/login",
-            json={"phone_number": "0911223344", "password": "secret123"},
+            json={"phone_number": unique_phone, "password": "secret123"},
         )
         assert r_login_web.status_code == 200
 
