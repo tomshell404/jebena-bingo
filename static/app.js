@@ -55,6 +55,38 @@
     } catch (_) {}
   }
 
+  function speakBingo(winnerName) {
+    if (!voiceOn) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.08 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.08);
+          osc.stop(ctx.currentTime + idx * 0.08 + 0.36);
+        });
+      }
+    } catch (_) {}
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(`Bingo! ${winnerName || ""}`);
+        utter.rate = 1.0;
+        utter.pitch = 1.1;
+        utter.lang = "en-US";
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+  }
+
   function authHeaders() {
     const headers = { "Content-Type": "application/json" };
     if (initData) headers["X-Telegram-Init-Data"] = initData;
@@ -310,6 +342,7 @@
   }
 
   function showWinnerModal(w) {
+    speakBingo(w.player_name);
     el("ui-winner-name").textContent = w.player_name;
     el("ui-winner-phone").textContent = `ስልክ: ${w.player_phone || "09XXXXXX"}`;
     el("ui-winner-card-num").textContent = `አሸናፊ ካርቴላ: #${w.card_number}`;

@@ -341,14 +341,14 @@
   </div>
 
   <!-- Winner Celebration Modal -->
-  <div id="winner-modal" class="hidden fixed inset-0 z-50 bg-[#070b14]/92 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="max-w-xs w-full text-center space-y-3 animate-pop">
+  <div id="winner-modal" class="hidden fixed inset-0 z-50 bg-[#070b14]/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    <div class="max-w-xs w-full text-center space-y-3 animate-pop my-auto">
+      <div class="text-[11px] font-bold text-amber-300 tracking-wide">✨ አሸናፊ ተገኝቷል! ✨</div>
       <div class="text-sm font-black text-slate-200 tracking-wider" id="ui-winner-header">አሸናፊ (WINNER)</div>
-      <div class="text-5xl font-black tracking-[0.22em] text-white glow-text">BINGO</div>
-      <div class="text-4xl font-black text-white glow-text leading-none">!</div>
+      <div class="text-4xl font-black tracking-[0.22em] text-white glow-text leading-none">BINGO!</div>
 
       <!-- White 5x5 Winning Card -->
-      <div class="bg-white text-slate-900 rounded-2xl p-2.5 shadow-2xl mx-auto max-w-[230px]">
+      <div class="bg-white text-slate-900 rounded-2xl p-2.5 shadow-2xl mx-auto max-w-[235px]">
         <div class="grid grid-cols-5 gap-1 text-[11px] font-black text-white mb-1">
           <div class="bg-sky-500 rounded py-0.5">B</div>
           <div class="bg-indigo-500 rounded py-0.5">I</div>
@@ -365,13 +365,15 @@
         <div id="ui-winner-card-num" class="text-xs text-sky-400 font-black mt-0.5">አሸናፊ ካርቴላ: #0</div>
       </div>
 
-      <div class="bg-[#0f172a] border border-amber-500/50 rounded-2xl px-4 py-2.5">
+      <div class="bg-[#0f172a] border border-amber-500/60 rounded-2xl px-4 py-2.5 inline-block min-w-[190px] shadow-[0_0_20px_rgba(245,158,11,0.2)]">
         <div class="text-[10px] text-slate-300 font-bold">የገንዘብ ሽልማት (PRIZE)</div>
         <div id="ui-winner-prize" class="text-xl font-black text-amber-400">0.00 ETB</div>
       </div>
+
+      <div class="text-[10px] text-slate-500 pt-1">@jebena_bingo_bot</div>
     </div>
   </div>
 
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>
