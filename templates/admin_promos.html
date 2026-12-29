@@ -1,0 +1,52 @@
+{% extends "admin_base.html" %}
+{% block title %}Promo Codes{% endblock %}
+
+{% block content %}
+<div>
+  <h1 class="text-xl font-black text-white">Promo Codes</h1>
+  <p class="text-xs text-slate-400">Create and monitor bonus coupon codes</p>
+</div>
+
+<section class="bg-[#0f1626] border border-slate-800 rounded-2xl p-5">
+  <h2 class="text-sm font-bold text-slate-200 mb-3">Create New Promo Code</h2>
+  <form method="post" action="/admin/promos" class="flex flex-wrap gap-3 text-xs">
+    <input name="code" placeholder="CODE (e.g. JEBENA100)" required class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 uppercase" />
+    <input name="amount" type="number" step="0.01" placeholder="Bonus ETB" required class="w-32 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+    <input name="max_uses" type="number" value="100" required class="w-28 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+    <button type="submit" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">Create Promo</button>
+  </form>
+</section>
+
+<section class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+  {% if promos %}
+    <table class="w-full text-left text-xs">
+      <thead class="text-slate-400 border-b border-slate-800">
+        <tr>
+          <th class="py-2">Code</th>
+          <th>Bonus Amount</th>
+          <th>Redemptions</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800/80">
+        {% for p in promos %}
+          <tr>
+            <td class="py-2.5"><code class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-bold">{{ p.code }}</code></td>
+            <td class="font-bold text-emerald-400">{{ "%.2f"|format(p.amount) }} ETB</td>
+            <td>{{ p.current_uses }} / {{ p.max_uses }}</td>
+            <td>
+              {% if p.is_active and p.current_uses < p.max_uses %}
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">Active</span>
+              {% else %}
+                <span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 font-bold">Exhausted</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="text-xs text-slate-500 py-6 text-center">No promo codes created yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -92,11 +92,25 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         )
         assert r_login.status_code == 303
 
-        r_dash = client.get("/admin?q=888001")
+        r_dash = client.get("/admin")
         assert r_dash.status_code == 200
-        assert "User Management" in r_dash.text
-        assert "888001" in r_dash.text
-        assert "/delete" in r_dash.text
+        assert "Dashboard Overview" in r_dash.text
+
+        r_tx = client.get("/admin/transactions")
+        assert r_tx.status_code == 200
+        assert "Deposits" in r_tx.text
+
+        r_users = client.get("/admin/users?q=888001")
+        assert r_users.status_code == 200
+        assert "Users Management" in r_users.text
+        assert "888001" in r_users.text
+        assert "/delete" in r_users.text
+
+        r_promos = client.get("/admin/promos")
+        assert r_promos.status_code == 200
+
+        r_settings = client.get("/admin/settings")
+        assert r_settings.status_code == 200
 
         with client.websocket_connect("/ws/10?test_user=888001") as ws:
             state = ws.receive_json()

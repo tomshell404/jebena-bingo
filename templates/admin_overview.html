@@ -1,0 +1,56 @@
+{% extends "admin_base.html" %}
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between">
+  <div>
+    <h1 class="text-xl font-black text-white">Dashboard Overview</h1>
+    <p class="text-xs text-slate-400">Real-time platform metrics and active Bingo rooms</p>
+  </div>
+  <a href="/admin/logout" class="md:hidden px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 text-xs font-bold">Logout</a>
+</div>
+
+<!-- KPIs -->
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
+    <div class="text-xs text-slate-400">Total Users</div>
+    <div class="text-2xl font-black text-white mt-1">{{ user_count }}</div>
+  </div>
+  <div class="bg-[#0f1626] border border-amber-500/30 rounded-2xl p-4">
+    <div class="text-xs text-amber-300">Pending Requests</div>
+    <div class="text-2xl font-black text-amber-400 mt-1">{{ pending_count }}</div>
+    <a href="/admin/transactions" class="text-[11px] text-sky-400 hover:underline mt-1 inline-block">Review queue →</a>
+  </div>
+  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
+    <div class="text-xs text-slate-400">Total Main Balances</div>
+    <div class="text-2xl font-black text-emerald-400 mt-1">{{ "%.2f"|format(total_main) }} <span class="text-xs font-bold">ETB</span></div>
+  </div>
+  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
+    <div class="text-xs text-slate-400">Total Bonus Balances</div>
+    <div class="text-2xl font-black text-sky-400 mt-1">{{ "%.2f"|format(total_bonus) }} <span class="text-xs font-bold">ETB</span></div>
+  </div>
+</section>
+
+<!-- Live Bingo Rooms -->
+<section class="bg-[#0f1626] border border-slate-800 rounded-2xl p-5">
+  <h2 class="text-sm font-bold text-slate-200 mb-4">Live Bingo Rooms</h2>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    {% for r in rooms_summary %}
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-2">
+        <div class="flex justify-between items-center">
+          <span class="text-base font-black text-amber-400">{{ r.stake }} ETB</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase {{ 'bg-emerald-500/20 text-emerald-300' if r.status == 'playing' else 'bg-slate-800 text-slate-300' }}">
+            {{ r.status }}
+          </span>
+        </div>
+        <div class="text-xs text-slate-400 space-y-1">
+          <div>Round: <b class="text-white">#{{ r.round_id }}</b></div>
+          <div>Players: <b class="text-white">{{ r.players }}</b> | Cards: <b class="text-white">{{ r.cards }}</b></div>
+          <div>Prize Pool: <b class="text-emerald-400">{{ "%.2f"|format(r.pool) }} ETB</b></div>
+          <div>Balls Drawn: <b class="text-white">{{ r.drawn_count }}/75</b></div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

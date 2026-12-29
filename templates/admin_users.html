@@ -1,0 +1,82 @@
+{% extends "admin_base.html" %}
+{% block title %}Users Management{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-black text-white">Users Management</h1>
+    <p class="text-xs text-slate-400">Search players, adjust balances, ban/unban, or delete accounts</p>
+  </div>
+  <form method="get" action="/admin/users" class="flex gap-2 text-xs">
+    <input name="q" value="{{ search_q }}" placeholder="Search name, @user, phone, TG ID..." class="w-64 px-3 py-1.5 rounded-lg bg-[#0f1626] border border-slate-700 focus:outline-none focus:border-amber-400" />
+    <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">Search</button>
+    {% if search_q %}
+      <a href="/admin/users" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<section class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+  {% if users %}
+    <table class="w-full text-left text-xs">
+      <thead class="text-slate-400 border-b border-slate-800">
+        <tr>
+          <th class="py-2.5 pr-3">User</th>
+          <th class="pr-3">Telegram ID</th>
+          <th class="pr-3">Phone</th>
+          <th class="pr-3">Main</th>
+          <th class="pr-3">Bonus</th>
+          <th class="pr-3">Status</th>
+          <th class="pr-3">Adjust Balance</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800/80">
+        {% for u in users %}
+          <tr class="hover:bg-slate-900/40">
+            <td class="py-2.5 pr-3">
+              <div class="font-bold text-white">{{ u.full_name }}</div>
+              <div class="text-[11px] text-slate-400">@{{ u.username or '—' }} ({{ u.language|upper }})</div>
+            </td>
+            <td class="pr-3 font-mono">{{ u.telegram_id }}</td>
+            <td class="pr-3 font-mono">{{ u.phone_number or 'Unverified' }}</td>
+            <td class="pr-3 font-bold text-emerald-400">{{ "%.2f"|format(u.main_balance) }}</td>
+            <td class="pr-3 font-bold text-amber-400">{{ "%.2f"|format(u.bonus_balance) }}</td>
+            <td class="pr-3">
+              {% if u.is_banned %}
+                <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">Banned</span>
+              {% else %}
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">Active</span>
+              {% endif %}
+            </td>
+            <td class="py-2 pr-3">
+              <form method="post" action="/admin/users/{{ u.id }}/balance" class="flex items-center gap-1">
+                <input type="number" step="0.01" name="amount" placeholder="+/- ETB" required class="w-20 px-2 py-1 rounded bg-slate-900 border border-slate-700" />
+                <select name="balance_type" class="px-1.5 py-1 rounded bg-slate-900 border border-slate-700">
+                  <option value="main">Main</option>
+                  <option value="bonus">Bonus</option>
+                </select>
+                <button type="submit" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 font-bold">Apply</button>
+              </form>
+            </td>
+            <td class="py-2 flex items-center gap-1.5">
+              <form method="post" action="/admin/users/{{ u.id }}/toggle-ban">
+                {% if u.is_banned %}
+                  <button class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">Unban</button>
+                {% else %}
+                  <button class="px-2.5 py-1 rounded bg-amber-600/80 hover:bg-amber-500 font-bold">Ban</button>
+                {% endif %}
+              </form>
+              <form method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Delete user {{ u.full_name }} permanently?');">
+                <button class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 font-bold">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="text-xs text-slate-500 py-6 text-center">No users found.</p>
+  {% endif %}
+</section>
+{% endblock %}

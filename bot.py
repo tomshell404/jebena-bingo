@@ -545,14 +545,15 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
     )
 
     # Notify Admins
-    admin_kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
-                InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
-            ]
+    kb_rows = [
+        [
+            InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
+            InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
         ]
-    )
+    ]
+    if ref.startswith(("http://", "https://")):
+        kb_rows.insert(0, [InlineKeyboardButton(text="🔗 Open Receipt Link", url=ref)])
+    admin_kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
     admin_msg = (
         f"💰 <b>New Deposit Request #{tx.id}</b>\n"
         f"User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
