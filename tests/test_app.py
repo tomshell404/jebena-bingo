@@ -1,0 +1,117 @@
+import hashlib
+import hmac
+import json
+from urllib.parse import urlencode
+
+import pytest
+from fastapi.testclient import TestClient
+
+from game_engine import check_bingo_win, generate_bingo_card
+from i18n import t
+from security import validate_telegram_init_data
+
+
+def test_i18n_bilingual():
+    assert "ቢንጎ" in t("am", "btn_play")
+    assert "Play Bingo" in t("en", "btn_play")
+
+
+def test_telegram_init_data_hmac():
+    bot_token = "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
+    user_json = json.dumps({"id": 777001, "first_name": "Abebe", "username": "abebe"})
+    data = {"auth_date": "1700000000", "query_id": "AAHdF6IQAAAAAN0XohDhrOrc", "user": user_json}
+    data_check_string = "\n".join(f"{k}={data[k]}" for k in sorted(data.keys()))
+    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    valid_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    init_data = urlencode({**data, "hash": valid_hash})
+    parsed = validate_telegram_init_data(init_data, bot_token=bot_token)
+    assert parsed is not None
+    assert parsed["user"]["id"] == 777001
+
+    tampered = urlencode({**data, "hash": "0" * 64})
+    assert validate_telegram_init_data(tampered, bot_token=bot_token) is None
+
+
+def test_bingo_card_generation_and_win_patterns():
+    grid = generate_bingo_card()
+    assert len(grid) == 5
+    assert all(len(row) == 5 for row in grid)
+    assert grid[2][2] == "FREE"
+
+    # Column ranges
+    for r in range(5):
+        assert 1 <= grid[r][0] <= 15
+        assert 16 <= grid[r][1] <= 30
+        if r != 2:
+            assert 31 <= grid[r][2] <= 45
+        assert 46 <= grid[r][3] <= 60
+        assert 61 <= grid[r][4] <= 75
+
+    # Row 1 win
+    row1_balls = set(grid[0])
+    assert check_bingo_win(grid, row1_balls) == "Row 1"
+
+    # Four Corners win
+    corners = {grid[0][0], grid[0][4], grid[4][0], grid[4][4]}
+    assert check_bingo_win(grid, corners) == "Four Corners"
+
+    # Diagonal win
+    diag = {grid[i][i] for i in range(5) if grid[i][i] != "FREE"}
+    assert check_bingo_win(grid, diag) == "Diagonal (Main)"
+
+    # No win with single ball
+    assert check_bingo_win(grid, {grid[0][1]}) is None
+
+
+def test_fastapi_endpoints_and_websocket(monkeypatch):
+    from config import settings
+    from main import app
+
+    monkeypatch.setattr(settings, "TEST_MODE", True)
+    monkeypatch.setattr(settings, "BOT_TOKEN", "YOUR_TELEGRAM_BOT_TOKEN_HERE")
+
+    with TestClient(app) as client:
+        r_app = client.get("/app")
+        assert r_app.status_code == 200
+        assert "Jebena Bingo" in r_app.text
+
+        r_me = client.get("/api/me", headers={"X-Test-User": "888001"})
+        assert r_me.status_code == 200
+        payload = r_me.json()
+        assert payload["telegram_id"] == 888001
+        assert payload["main_balance"] >= 0
+
+        r_admin = client.get("/admin/login")
+        assert r_admin.status_code == 200
+
+        r_login = client.post(
+            "/admin/login",
+            data={"password": settings.ADMIN_PASSWORD},
+            follow_redirects=False,
+        )
+        assert r_login.status_code == 303
+
+        r_dash = client.get("/admin?q=888001")
+        assert r_dash.status_code == 200
+        assert "User Management" in r_dash.text
+        assert "888001" in r_dash.text
+        assert "/delete" in r_dash.text
+
+        with client.websocket_connect("/ws/10?test_user=888001") as ws:
+            state = ws.receive_json()
+            assert state["type"] == "room_state"
+            assert state["stake"] == 10
+
+            ws.send_json({"action": "claim_card", "card_number": 7})
+            # Drain until claim_card_result
+            got_result = False
+            for _ in range(5):
+                msg = ws.receive_json()
+                if msg.get("type") == "claim_card_result":
+                    assert msg["ok"] is True
+                    assert msg["card_number"] == 7
+                    assert msg["grid"][2][2] == "FREE"
+                    got_result = True
+                    break
+            assert got_result

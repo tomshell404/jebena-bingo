@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: bingohabesha
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: PYTHONUTF8
+        value: "1"
+      - key: TEST_MODE
+        value: "false"
+      - key: WEBAPP_URL
+        value: "https://bingohabesha.onrender.com"
+      - key: BOT_USERNAME
+        value: "jebena_bingo_bot"
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
