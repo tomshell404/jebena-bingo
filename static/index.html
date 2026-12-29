@@ -248,6 +248,9 @@
         <div class="text-slate-400">Phone: <span id="p-phone" class="text-slate-200 font-mono">-</span></div>
         <div class="text-slate-400">Telegram ID: <span id="p-tgid" class="text-slate-200 font-mono">-</span></div>
         <div class="text-slate-400 pt-2">Use the Telegram bot menu for Deposit, Withdraw, Promo Codes & Referrals.</div>
+        <button id="btn-web-logout" class="hidden mt-3 px-4 py-2 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-300 font-bold text-xs">
+          Logout
+        </button>
       </div>
     </div>
   </main>
@@ -273,6 +276,69 @@
     </div>
     <div id="ui-bot-footer" class="text-center text-[10px] text-slate-500 mt-0.5">@jebena_bingo_bot</div>
   </nav>
+
+  <!-- Browser Auth Screen (Shown only outside Telegram when not logged in) -->
+  <div id="auth-screen" class="hidden fixed inset-0 z-50 bg-[#0b111e] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="text-center space-y-1">
+        <h2 class="text-3xl font-black bg-gradient-to-r from-emerald-400 via-lime-300 to-amber-300 bg-clip-text text-transparent">
+          ጀበና ቢንጎ
+        </h2>
+        <div class="text-[11px] tracking-[0.28em] text-slate-400 font-bold">JEBENA BINGO</div>
+        <p id="auth-subtitle" class="text-xs text-amber-300 font-semibold pt-1">
+          ይመዝገቡ (20 ETB ነፃ ቦነስ ያግኙ)
+        </p>
+      </div>
+
+      <div id="auth-error" class="hidden bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs px-3 py-2 rounded-xl text-center"></div>
+
+      <!-- Register Form -->
+      <form id="form-register" class="space-y-3 text-xs">
+        <input id="reg-name" type="text" required placeholder="ሙሉ ስም (Full Name)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <input id="reg-phone" type="tel" required placeholder="ስልክ ቁጥር (09... ወይም 07...)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <div class="relative">
+          <input id="reg-pass" type="password" required minlength="4" placeholder="የይለፍ ቃል (ቢያንስ 4 ፊደል/ቁጥር)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 pr-10" />
+          <button type="button" id="toggle-reg-pass" class="absolute right-3 top-2.5 text-slate-400 hover:text-white">👁️</button>
+        </div>
+        <input id="reg-ref" type="text" placeholder="የጋበዘዎት ሰው ኮድ (ካለዎት)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-emerald-500/30 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+
+        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+          <input id="reg-age" type="checkbox" checked required class="accent-emerald-500 rounded" />
+          <span>እድሜዬ 21+ መሆኑን አረጋግጣለሁ</span>
+        </label>
+        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+          <input id="reg-terms" type="checkbox" checked required class="accent-emerald-500 rounded" />
+          <span>በውልና ደንቦች እስማማለሁ</span>
+        </label>
+
+        <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-black text-xs shadow-lg transition">
+          ወደ ጌም ግባ (REGISTER)
+        </button>
+
+        <div class="text-center pt-1">
+          <button type="button" id="btn-show-login" class="text-emerald-400 hover:underline font-bold">
+            አካውንት አለዎት? ይግቡ (Login)
+          </button>
+        </div>
+      </form>
+
+      <!-- Login Form -->
+      <form id="form-login" class="hidden space-y-3 text-xs">
+        <input id="login-phone" type="tel" required placeholder="ስልክ ቁጥር (09... ወይም 07...)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <input id="login-pass" type="password" required placeholder="የይለፍ ቃል (Password)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+
+        <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg transition">
+          ግባ (LOGIN)
+        </button>
+
+        <div class="text-center pt-1">
+          <button type="button" id="btn-show-register" class="text-emerald-400 hover:underline font-bold">
+            አካውንት የለዎትም? ይመዝገቡ (Register)
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Winner Celebration Modal -->
   <div id="winner-modal" class="hidden fixed inset-0 z-50 bg-[#070b14]/92 backdrop-blur-md flex items-center justify-center p-4">
@@ -306,6 +372,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

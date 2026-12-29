@@ -78,6 +78,11 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if is_sqlite:
+            cols = (await conn.exec_driver_sql("PRAGMA table_info(users)")).fetchall()
+            col_names = {c[1] for c in cols}
+            if "password_hash" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN password_hash VARCHAR(256)")
 
     async with async_session_factory() as session:
         for key, value in DEFAULT_SETTINGS.items():

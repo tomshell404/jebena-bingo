@@ -112,6 +112,28 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_settings = client.get("/admin/settings")
         assert r_settings.status_code == 200
 
+        # Browser register & login flow
+        r_reg = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Dawit Test",
+                "phone_number": "0911223344",
+                "password": "secret123",
+            },
+        )
+        assert r_reg.status_code == 200
+        token = r_reg.json()["token"]
+
+        r_web_me = client.get("/api/me", headers={"X-Web-Token": token})
+        assert r_web_me.status_code == 200
+        assert r_web_me.json()["bonus_balance"] == 20.0
+
+        r_login_web = client.post(
+            "/api/auth/login",
+            json={"phone_number": "0911223344", "password": "secret123"},
+        )
+        assert r_login_web.status_code == 200
+
         with client.websocket_connect("/ws/10?test_user=888001") as ws:
             state = ws.receive_json()
             assert state["type"] == "room_state"

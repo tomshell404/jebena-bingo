@@ -6,8 +6,10 @@
   }
 
   const urlParams = new URLSearchParams(window.location.search);
-  const testUserParam = urlParams.get("test_user") || "999001";
+  const hasTestUserParam = urlParams.has("test_user");
+  const testUserParam = urlParams.get("test_user") || "";
   const initData = tg && tg.initData ? tg.initData : "";
+  let webToken = localStorage.getItem("jb_web_token") || "";
 
   let currentLang = "am";
   let i18n = {};
@@ -56,8 +58,24 @@
   function authHeaders() {
     const headers = { "Content-Type": "application/json" };
     if (initData) headers["X-Telegram-Init-Data"] = initData;
-    else headers["X-Test-User"] = testUserParam;
+    else if (webToken) headers["X-Web-Token"] = webToken;
+    else if (hasTestUserParam && testUserParam) headers["X-Test-User"] = testUserParam;
     return headers;
+  }
+
+  function showAuthScreen(mode = "register") {
+    el("auth-screen").classList.remove("hidden");
+    el("auth-error").classList.add("hidden");
+    const isReg = mode === "register";
+    el("form-register").classList.toggle("hidden", !isReg);
+    el("form-login").classList.toggle("hidden", isReg);
+    el("auth-subtitle").textContent = isReg
+      ? "ይመዝገቡ (20 ETB ነፃ ቦነስ ያግኙ)"
+      : "ወደ አካውንትዎ ይግቡ (Login)";
+  }
+
+  function hideAuthScreen() {
+    el("auth-screen").classList.add("hidden");
   }
 
   function formatTimer(sec) {
@@ -105,8 +123,21 @@
   }
 
   async function loadUser() {
+    if (!initData && !webToken && !hasTestUserParam) {
+      showAuthScreen("register");
+      return null;
+    }
+
     const res = await fetch("/api/me", { headers: authHeaders() });
     if (!res.ok) {
+      if (webToken) {
+        localStorage.removeItem("jb_web_token");
+        webToken = "";
+      }
+      if (!initData && !hasTestUserParam) {
+        showAuthScreen("login");
+        return null;
+      }
       let detail = "Auth failed";
       try {
         const err = await res.json();
@@ -119,6 +150,7 @@
       renderLobbyGrid();
       return null;
     }
+    hideAuthScreen();
     const user = await res.json();
     el("ui-player-name").textContent = user.full_name;
     el("ui-player-phone").textContent = user.phone_number || "Unverified";
@@ -129,6 +161,7 @@
     el("p-name").textContent = user.full_name;
     el("p-phone").textContent = user.phone_number || "Not shared";
     el("p-tgid").textContent = user.telegram_id;
+    el("btn-web-logout").classList.toggle("hidden", !webToken || Boolean(initData));
 
     if (user.test_mode) el("test-mode-banner").classList.remove("hidden");
     if (!user.is_registered && !user.test_mode) {
@@ -197,6 +230,8 @@
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const query = initData
       ? `init_data=${encodeURIComponent(initData)}`
+      : webToken
+      ? `web_token=${encodeURIComponent(webToken)}`
       : `test_user=${encodeURIComponent(testUserParam)}`;
     ws = new WebSocket(`${proto}//${window.location.host}/ws/${stake}?${query}`);
 
@@ -528,6 +563,69 @@
 
   el("btn-close-webapp").onclick = () => {
     if (tg) tg.close();
+  };
+
+  // Browser Auth Form Handlers
+  el("btn-show-login").onclick = () => showAuthScreen("login");
+  el("btn-show-register").onclick = () => showAuthScreen("register");
+  el("toggle-reg-pass").onclick = () => {
+    const inp = el("reg-pass");
+    inp.type = inp.type === "password" ? "text" : "password";
+  };
+
+  el("form-register").onsubmit = async (e) => {
+    e.preventDefault();
+    el("auth-error").classList.add("hidden");
+    const res = await fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        full_name: el("reg-name").value,
+        phone_number: el("reg-phone").value,
+        password: el("reg-pass").value,
+        referral_code: el("reg-ref").value || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      el("auth-error").textContent = data.detail || "Registration failed";
+      el("auth-error").classList.remove("hidden");
+      return;
+    }
+    webToken = data.token;
+    localStorage.setItem("jb_web_token", webToken);
+    const u = await loadUser();
+    if (u) connectRoom(10);
+  };
+
+  el("form-login").onsubmit = async (e) => {
+    e.preventDefault();
+    el("auth-error").classList.add("hidden");
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone_number: el("login-phone").value,
+        password: el("login-pass").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      el("auth-error").textContent = data.detail || "Login failed";
+      el("auth-error").classList.remove("hidden");
+      return;
+    }
+    webToken = data.token;
+    localStorage.setItem("jb_web_token", webToken);
+    const u = await loadUser();
+    if (u) connectRoom(10);
+  };
+
+  el("btn-web-logout").onclick = () => {
+    localStorage.removeItem("jb_web_token");
+    webToken = "";
+    if (ws) ws.close();
+    showAuthScreen("login");
   };
 
   loadUser().then((u) => {

@@ -1,4 +1,5 @@
 import asyncio
+import secrets
 import sys
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -18,7 +19,14 @@ from database import async_session_factory, init_db
 from game_engine import game_manager
 from i18n import SUPPORTED_LANGUAGES, TRANSLATIONS
 from models import Transaction, User
-from security import validate_telegram_init_data
+from security import (
+    create_web_token,
+    hash_password,
+    validate_telegram_init_data,
+    verify_password,
+    verify_web_token,
+)
+from transactions_service import get_setting_float
 
 # Enforce UTF-8 on Windows consoles for Amharic script (ግዕዝ)
 if hasattr(sys.stdout, "reconfigure"):
@@ -46,8 +54,21 @@ async def resolve_or_create_test_user(telegram_id: int) -> User:
         return user
 
 
+def normalize_eth_phone(raw: str) -> Optional[str]:
+    digits = "".join(ch for ch in (raw or "").strip() if ch.isdigit())
+    if digits.startswith("251") and len(digits) == 12:
+        return "+" + digits
+    if digits.startswith("0") and len(digits) == 10 and digits[1] in ("9", "7"):
+        return "+251" + digits[1:]
+    if len(digits) == 9 and digits[0] in ("9", "7"):
+        return "+251" + digits
+    return None
+
+
 async def authenticate_webapp_user(
-    init_data: Optional[str], test_user: Optional[str]
+    init_data: Optional[str],
+    test_user: Optional[str],
+    web_token: Optional[str] = None,
 ) -> Optional[User]:
     if init_data:
         parsed = validate_telegram_init_data(init_data)
@@ -72,8 +93,16 @@ async def authenticate_webapp_user(
                 await session.refresh(user)
             return user
 
-    if settings.TEST_MODE:
-        raw_id = (test_user or "999001").strip()
+    if web_token:
+        uid = verify_web_token(web_token)
+        if uid is not None:
+            async with async_session_factory() as session:
+                user = await session.scalar(select(User).where(User.id == uid))
+                if user is not None and not user.is_banned:
+                    return user
+
+    if settings.TEST_MODE and test_user:
+        raw_id = test_user.strip()
         tg_id = int(raw_id) if raw_id.isdigit() else 999001
         return await resolve_or_create_test_user(tg_id)
 
@@ -165,18 +194,107 @@ async def health_check():
     return {"status": "ok"}
 
 
+class WebRegisterPayload(BaseModel):
+    full_name: str
+    phone_number: str
+    password: str
+    referral_code: Optional[str] = None
+
+
+class WebLoginPayload(BaseModel):
+    phone_number: str
+    password: str
+
+
+@app.post("/api/auth/register")
+async def api_auth_register(payload: WebRegisterPayload):
+    full_name = payload.full_name.strip()
+    if len(full_name) < 2:
+        raise HTTPException(status_code=400, detail="Please enter your full name.")
+    phone = normalize_eth_phone(payload.phone_number)
+    if not phone:
+        raise HTTPException(status_code=400, detail="Invalid Ethiopian phone number (use 09... or 07...).")
+    if len(payload.password) < 4:
+        raise HTTPException(status_code=400, detail="Password must be at least 4 characters.")
+
+    async with async_session_factory() as session:
+        existing = await session.scalar(select(User).where(User.phone_number == phone))
+        if existing is not None:
+            raise HTTPException(status_code=400, detail="Phone number already registered. Please login.")
+
+        referred_by: Optional[int] = None
+        if payload.referral_code:
+            ref_clean = payload.referral_code.strip()
+            if ref_clean.isdigit():
+                ref_user = await session.scalar(
+                    select(User).where(User.telegram_id == int(ref_clean))
+                )
+                if ref_user:
+                    referred_by = ref_user.telegram_id
+
+        synthetic_tg_id = 9_000_000_000 + secrets.randbelow(900_000_000)
+        welcome_bonus = await get_setting_float(
+            session, "welcome_bonus", settings.WELCOME_BONUS_ETB
+        )
+        user = User(
+            telegram_id=synthetic_tg_id,
+            full_name=full_name,
+            phone_number=phone,
+            password_hash=hash_password(payload.password),
+            language="am",
+            bonus_balance=round(welcome_bonus, 2),
+            referred_by=referred_by,
+        )
+        session.add(user)
+        await session.flush()
+        if welcome_bonus > 0:
+            session.add(
+                Transaction(
+                    user_id=user.id,
+                    type="welcome_bonus",
+                    amount=welcome_bonus,
+                    balance_type="bonus",
+                    status="completed",
+                    reference_id="web_registration_bonus",
+                )
+            )
+        await session.commit()
+        await session.refresh(user)
+
+    token = create_web_token(user.id)
+    return {"ok": True, "token": token}
+
+
+@app.post("/api/auth/login")
+async def api_auth_login(payload: WebLoginPayload):
+    phone = normalize_eth_phone(payload.phone_number)
+    if not phone:
+        raise HTTPException(status_code=400, detail="Invalid phone number (use 09... or 07...).")
+
+    async with async_session_factory() as session:
+        user = await session.scalar(select(User).where(User.phone_number == phone))
+        if user is None or not verify_password(payload.password, user.password_hash):
+            raise HTTPException(status_code=401, detail="Invalid phone number or password.")
+        if user.is_banned:
+            raise HTTPException(status_code=403, detail="Account is suspended.")
+
+    token = create_web_token(user.id)
+    return {"ok": True, "token": token}
+
+
 @app.get("/api/me")
 async def api_me(
     x_telegram_init_data: Optional[str] = Header(default=None),
     x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
 ):
-    if not x_telegram_init_data and not settings.TEST_MODE:
-        raise HTTPException(status_code=401, detail="Missing Telegram initData. Use /play inline button.")
+    if not x_telegram_init_data and not x_web_token and not (settings.TEST_MODE and x_test_user):
+        raise HTTPException(status_code=401, detail="Auth required")
     if x_telegram_init_data and not settings.has_valid_bot_token:
         raise HTTPException(status_code=401, detail="BOT_TOKEN not configured on server.")
-    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user)
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
     if user is None:
-        raise HTTPException(status_code=401, detail="Invalid Telegram initData signature.")
+        raise HTTPException(status_code=401, detail="Invalid session or initData.")
     return {
         "telegram_id": user.telegram_id,
         "full_name": user.full_name,
@@ -196,8 +314,9 @@ async def api_me(
 async def api_wallet(
     x_telegram_init_data: Optional[str] = Header(default=None),
     x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
 ):
-    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user)
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
     if user is None:
         raise HTTPException(status_code=401, detail="Unauthorized")
     async with async_session_factory() as session:
@@ -259,8 +378,9 @@ async def api_update_language(
     payload: LanguageUpdate,
     x_telegram_init_data: Optional[str] = Header(default=None),
     x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
 ):
-    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user)
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
     if user is None:
         raise HTTPException(status_code=401, detail="Unauthorized")
     lang = payload.language if payload.language in SUPPORTED_LANGUAGES else "am"
@@ -278,13 +398,14 @@ async def websocket_bingo(
     stake: int,
     init_data: Optional[str] = Query(default=None),
     test_user: Optional[str] = Query(default=None),
+    web_token: Optional[str] = Query(default=None),
 ):
     room = game_manager.get_room(stake)
     if room is None:
         await websocket.close(code=4004)
         return
 
-    user = await authenticate_webapp_user(init_data, test_user)
+    user = await authenticate_webapp_user(init_data, test_user, web_token)
     if user is None:
         await websocket.close(code=4001)
         return

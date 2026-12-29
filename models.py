@@ -29,7 +29,8 @@ class User(Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True, nullable=False)
     username: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     full_name: Mapped[str] = mapped_column(String(256), nullable=False, default="Player")
-    phone_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    phone_number: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
+    password_hash: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     language: Mapped[str] = mapped_column(String(8), nullable=False, default="am")
 
     main_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
