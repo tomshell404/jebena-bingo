@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: bingohabesha
+    name: jebena-bingo
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -10,8 +10,6 @@ services:
         value: "1"
       - key: TEST_MODE
         value: "false"
-      - key: WEBAPP_URL
-        value: "https://bingohabesha.onrender.com"
       - key: BOT_USERNAME
         value: "jebena_bingo_bot"
       - key: BOT_TOKEN

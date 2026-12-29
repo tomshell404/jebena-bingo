@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     BOT_TOKEN: str = "YOUR_TELEGRAM_BOT_TOKEN_HERE"
     BOT_USERNAME: str = "jebena_bingo_bot"
     ADMIN_IDS: str = ""
-    WEBAPP_URL: str = "https://bingohabesha.onrender.com"
+    WEBAPP_URL: str = os.environ.get("RENDER_EXTERNAL_URL", "http://127.0.0.1:8000")
     TEST_MODE: bool = True
 
     DATABASE_URL: str = f"sqlite+aiosqlite:///{(BASE_DIR / 'bingo_habesha.db').as_posix()}"
