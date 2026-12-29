@@ -170,9 +170,13 @@ async def api_me(
     x_telegram_init_data: Optional[str] = Header(default=None),
     x_test_user: Optional[str] = Header(default=None),
 ):
+    if not x_telegram_init_data and not settings.TEST_MODE:
+        raise HTTPException(status_code=401, detail="Missing Telegram initData. Use /play inline button.")
+    if x_telegram_init_data and not settings.has_valid_bot_token:
+        raise HTTPException(status_code=401, detail="BOT_TOKEN not configured on server.")
     user = await authenticate_webapp_user(x_telegram_init_data, x_test_user)
     if user is None:
-        raise HTTPException(status_code=401, detail="Unauthorized")
+        raise HTTPException(status_code=401, detail="Invalid Telegram initData signature.")
     return {
         "telegram_id": user.telegram_id,
         "full_name": user.full_name,

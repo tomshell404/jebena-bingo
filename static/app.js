@@ -107,9 +107,14 @@
   async function loadUser() {
     const res = await fetch("/api/me", { headers: authHeaders() });
     if (!res.ok) {
+      let detail = "Auth failed";
+      try {
+        const err = await res.json();
+        if (err && err.detail) detail = err.detail;
+      } catch (_) {}
       el("ui-player-name").textContent = "Auth Required";
-      el("ui-player-phone").textContent = initData ? "Invalid initData" : "Missing initData";
-      showToast("Please open via /play inline button in Telegram (initData missing).", true);
+      el("ui-player-phone").textContent = initData ? "initData rejected" : "Missing initData";
+      showToast(detail, true);
       roomState = { claimed_numbers: [], my_cards: [], cards_count: 0, total_pool: 0, status: "waiting" };
       renderLobbyGrid();
       return null;
