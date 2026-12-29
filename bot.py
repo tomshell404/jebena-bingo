@@ -49,18 +49,9 @@ class PromoStates(StatesGroup):
 
 
 def main_menu_keyboard(lang: str) -> ReplyKeyboardMarkup:
-    webapp_url = settings.WEBAPP_URL.rstrip("/")
-    if webapp_url.startswith("https://"):
-        play_btn = KeyboardButton(
-            text=t(lang, "btn_play"),
-            web_app=WebAppInfo(url=f"{webapp_url}/app"),
-        )
-    else:
-        play_btn = KeyboardButton(text=t(lang, "btn_play"))
-
     return ReplyKeyboardMarkup(
         keyboard=[
-            [play_btn],
+            [KeyboardButton(text=t(lang, "btn_play"))],
             [KeyboardButton(text=t(lang, "btn_deposit")), KeyboardButton(text=t(lang, "btn_withdraw"))],
             [KeyboardButton(text=t(lang, "btn_balance")), KeyboardButton(text=t(lang, "btn_promo"))],
             [KeyboardButton(text=t(lang, "btn_invite")), KeyboardButton(text=t(lang, "btn_history"))],
@@ -298,7 +289,17 @@ async def handle_play_fallback(message: Message) -> None:
         return
     webapp_url = settings.WEBAPP_URL.rstrip("/")
     if webapp_url.startswith("https://"):
-        await message.answer(t(user.language, "play_open_prompt"), reply_markup=main_menu_keyboard(user.language))
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=t(user.language, "btn_play"),
+                        web_app=WebAppInfo(url=f"{webapp_url}/app"),
+                    )
+                ]
+            ]
+        )
+        await message.answer(t(user.language, "play_open_prompt"), reply_markup=kb)
     else:
         await message.answer(
             t(user.language, "play_local_notice", url=webapp_url),

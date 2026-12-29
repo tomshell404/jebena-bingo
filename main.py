@@ -90,7 +90,7 @@ async def lifespan(app: FastAPI):
     polling_task: Optional[asyncio.Task] = None
 
     if bot is not None:
-        from aiogram.types import BotCommand
+        from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
         print("[Bot] Starting aiogram polling in shared asyncio loop...")
         try:
@@ -108,6 +108,14 @@ async def lifespan(app: FastAPI):
                     BotCommand(command="language", description="⚙️ ቋንቋ | Change Language"),
                 ]
             )
+            webapp_url = settings.WEBAPP_URL.rstrip("/")
+            if webapp_url.startswith("https://"):
+                await bot.set_chat_menu_button(
+                    menu_button=MenuButtonWebApp(
+                        text="🎮 Play",
+                        web_app=WebAppInfo(url=f"{webapp_url}/app"),
+                    )
+                )
         except Exception:
             pass
         polling_task = asyncio.create_task(
