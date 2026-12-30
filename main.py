@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 import sys
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -18,7 +19,7 @@ from config import STATIC_DIR, settings
 from database import async_session_factory, init_db
 from game_engine import game_manager
 from i18n import SUPPORTED_LANGUAGES, TRANSLATIONS
-from models import Transaction, User
+from models import GameCard, GameRound, PromoCode, PromoRedemption, Transaction, User
 from security import (
     create_web_token,
     hash_password,
@@ -26,7 +27,7 @@ from security import (
     verify_password,
     verify_web_token,
 )
-from transactions_service import get_setting_float
+from transactions_service import get_setting_float, get_setting_str
 
 # Enforce UTF-8 on Windows consoles for Amharic script (ግዕዝ)
 if hasattr(sys.stdout, "reconfigure"):
@@ -362,6 +363,295 @@ async def api_wallet(
                 "created_at": tx.created_at.isoformat() if tx.created_at else "",
             }
             for tx in txs
+        ],
+    }
+
+
+@app.get("/api/payment-methods")
+async def api_payment_methods():
+    async with async_session_factory() as session:
+        return {
+            "min_deposit": await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB),
+            "min_withdraw": await get_setting_float(session, "min_withdraw", settings.MIN_WITHDRAW_ETB),
+            "methods": {
+                "telebirr": {
+                    "label": "TeleBirr",
+                    "account": await get_setting_str(session, "telebirr_number", "+251911000000"),
+                    "name": await get_setting_str(session, "telebirr_name", "Jebena Bingo Agent"),
+                },
+                "cbe_birr": {
+                    "label": "CBE Birr",
+                    "account": await get_setting_str(session, "cbe_birr_number", "+251911000001"),
+                    "name": await get_setting_str(session, "cbe_birr_name", "Jebena Bingo CBE Birr"),
+                },
+                "cbe": {
+                    "label": "CBE",
+                    "account": await get_setting_str(session, "cbe_account", "1000123456789"),
+                    "name": await get_setting_str(session, "cbe_name", "Jebena Bingo PLC"),
+                },
+            },
+        }
+
+
+class WebDepositPayload(BaseModel):
+    method: str
+    amount: float
+    reference_id: str
+
+
+@app.post("/api/wallet/deposit")
+async def api_wallet_deposit(
+    payload: WebDepositPayload,
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    ref = payload.reference_id.strip()
+    if not ref:
+        raise HTTPException(status_code=400, detail="Please enter payment reference or SMS.")
+
+    async with async_session_factory() as session:
+        min_dep = await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB)
+        if payload.amount < min_dep:
+            raise HTTPException(status_code=400, detail=f"Minimum deposit is {min_dep:.0f} ETB.")
+        tx = Transaction(
+            user_id=user.id,
+            type="deposit",
+            amount=round(payload.amount, 2),
+            balance_type="main",
+            method=payload.method,
+            reference_id=ref,
+            status="pending",
+        )
+        session.add(tx)
+        await session.commit()
+        await session.refresh(tx)
+
+    bot = getattr(app.state, "bot", None)
+    if bot is not None:
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+        kb_rows = [
+            [
+                InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
+                InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
+            ]
+        ]
+        if ref.startswith(("http://", "https://")):
+            kb_rows.insert(0, [InlineKeyboardButton(text="🔗 Open Receipt Link", url=ref)])
+        admin_kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
+        admin_msg = (
+            f"💰 <b>New Deposit Request #{tx.id}</b>\n"
+            f"User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
+            f"Method: <b>{payload.method.upper()}</b>\n"
+            f"Amount: <b>{payload.amount:.2f} ETB</b>\n"
+            f"Ref/SMS: <code>{ref}</code>"
+        )
+        for admin_id in settings.admin_id_list:
+            try:
+                await bot.send_message(admin_id, admin_msg, reply_markup=admin_kb, parse_mode="HTML")
+            except Exception:
+                pass
+
+    return {"ok": True, "tx_id": tx.id}
+
+
+class WebWithdrawPayload(BaseModel):
+    method: str
+    amount: float
+    account_number: str
+    account_name: str = ""
+
+
+@app.post("/api/wallet/withdraw")
+async def api_wallet_withdraw(
+    payload: WebWithdrawPayload,
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    async with async_session_factory() as session:
+        min_wd = await get_setting_float(session, "min_withdraw", settings.MIN_WITHDRAW_ETB)
+        if payload.amount < min_wd:
+            raise HTTPException(status_code=400, detail=f"Minimum withdrawal is {min_wd:.0f} ETB.")
+        db_user = await session.scalar(select(User).where(User.id == user.id))
+        if db_user is None or db_user.main_balance < payload.amount:
+            raise HTTPException(status_code=400, detail="Insufficient Main Balance.")
+
+        db_user.main_balance = round(db_user.main_balance - payload.amount, 2)
+        db_user.locked_balance = round(db_user.locked_balance + payload.amount, 2)
+        tx = Transaction(
+            user_id=db_user.id,
+            type="withdrawal",
+            amount=round(payload.amount, 2),
+            balance_type="main",
+            method=payload.method,
+            account_number=payload.account_number.strip(),
+            account_name=(payload.account_name or db_user.full_name).strip(),
+            status="pending",
+        )
+        session.add(tx)
+        await session.commit()
+        await session.refresh(tx)
+
+    bot = getattr(app.state, "bot", None)
+    if bot is not None:
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+        admin_kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
+                    InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
+                ]
+            ]
+        )
+        admin_msg = (
+            f"💸 <b>New Withdrawal Request #{tx.id}</b>\n"
+            f"User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
+            f"Method: <b>{payload.method.upper()}</b>\n"
+            f"Amount: <b>{payload.amount:.2f} ETB</b>\n"
+            f"Account: <code>{payload.account_number}</code>\n"
+            f"Name: <b>{payload.account_name or user.full_name}</b>"
+        )
+        for admin_id in settings.admin_id_list:
+            try:
+                await bot.send_message(admin_id, admin_msg, reply_markup=admin_kb, parse_mode="HTML")
+            except Exception:
+                pass
+
+    return {"ok": True, "tx_id": tx.id}
+
+
+class WebPromoPayload(BaseModel):
+    code: str
+
+
+@app.post("/api/promo/redeem")
+async def api_promo_redeem(
+    payload: WebPromoPayload,
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    code_text = payload.code.strip().upper()
+
+    async with async_session_factory() as session:
+        promo = await session.scalar(
+            select(PromoCode).where(PromoCode.code == code_text, PromoCode.is_active == True)  # noqa: E712
+        )
+        if promo is None or promo.current_uses >= promo.max_uses:
+            raise HTTPException(status_code=400, detail="Invalid or expired promo code.")
+        already = await session.scalar(
+            select(PromoRedemption).where(
+                PromoRedemption.user_id == user.id,
+                PromoRedemption.promo_id == promo.id,
+            )
+        )
+        if already is not None:
+            raise HTTPException(status_code=400, detail="Promo code already redeemed.")
+
+        db_user = await session.scalar(select(User).where(User.id == user.id))
+        promo.current_uses += 1
+        db_user.bonus_balance = round(db_user.bonus_balance + promo.amount, 2)
+        session.add(PromoRedemption(user_id=db_user.id, promo_id=promo.id))
+        session.add(
+            Transaction(
+                user_id=db_user.id,
+                type="promo",
+                amount=promo.amount,
+                balance_type="bonus",
+                status="completed",
+                reference_id=promo.code,
+            )
+        )
+        await session.commit()
+        return {"ok": True, "amount": promo.amount, "bonus_balance": db_user.bonus_balance}
+
+
+class ChangePasswordPayload(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@app.post("/api/auth/change-password")
+async def api_change_password(
+    payload: ChangePasswordPayload,
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if len(payload.new_password) < 4:
+        raise HTTPException(status_code=400, detail="New password must be at least 4 characters.")
+
+    async with async_session_factory() as session:
+        db_user = await session.scalar(select(User).where(User.id == user.id))
+        if db_user.password_hash and not verify_password(payload.current_password, db_user.password_hash):
+            raise HTTPException(status_code=400, detail="Current password is incorrect.")
+        db_user.password_hash = hash_password(payload.new_password)
+        await session.commit()
+    return {"ok": True}
+
+
+@app.get("/api/profile/stats")
+async def api_profile_stats(
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    async with async_session_factory() as session:
+        tickets_week = await session.scalar(
+            select(func.count(GameCard.id)).where(
+                GameCard.user_id == user.id,
+                GameCard.created_at >= week_ago,
+            )
+        )
+        won_week = await session.scalar(
+            select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
+                Transaction.user_id == user.id,
+                Transaction.type == "game_win",
+                Transaction.created_at >= week_ago,
+            )
+        )
+        recent_games = (
+            await session.execute(
+                select(GameCard, GameRound)
+                .join(GameRound, GameCard.round_id == GameRound.id)
+                .where(GameCard.user_id == user.id)
+                .order_by(GameCard.id.desc())
+                .limit(20)
+            )
+        ).all()
+
+    return {
+        "tickets_week": int(tickets_week or 0),
+        "won_week": round(float(won_week or 0.0), 2),
+        "games": [
+            {
+                "round_id": gr.id,
+                "card_number": gc.card_number,
+                "stake": gr.stake_amount,
+                "status": gr.status,
+                "won": gr.winner_user_id == user.id,
+                "prize": gr.prize_amount if gr.winner_user_id == user.id else 0.0,
+            }
+            for gc, gr in recent_games
         ],
     }
 

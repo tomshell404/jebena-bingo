@@ -128,6 +128,7 @@
     });
     if (tab === "wallet") loadWallet();
     if (tab === "rank") loadLeaderboard();
+    if (tab === "profile") loadProfileStats();
   }
 
   async function fetchI18n(lang) {
@@ -193,6 +194,10 @@
     el("p-name").textContent = user.full_name;
     el("p-phone").textContent = user.phone_number || "Not shared";
     el("p-tgid").textContent = user.telegram_id;
+    el("p-avatar-letter").textContent = (user.full_name || "P").charAt(0).toUpperCase();
+    el("p-share-link").value = `https://t.me/${user.bot_username || "jebena_bingo_bot"}?start=ref_${user.telegram_id}`;
+    el("wd-account").value = user.phone_number || "";
+    el("wd-name").value = user.full_name || "";
     el("btn-web-logout").classList.toggle("hidden", !webToken || Boolean(initData));
 
     if (user.test_mode) el("test-mode-banner").classList.remove("hidden");
@@ -231,15 +236,54 @@
     const res = await fetch("/api/leaderboard");
     if (!res.ok) return;
     const rows = await res.json();
+    const podium = el("rank-podium");
     const list = el("rank-list");
     if (!rows.length) {
-      list.innerHTML = `<div class="text-slate-500">No winners yet.</div>`;
+      podium.innerHTML = "";
+      list.innerHTML = `<div class="text-slate-500 text-center py-4">No winners yet.</div>`;
       return;
     }
-    list.innerHTML = rows
+
+    const top3 = [rows[1], rows[0], rows[2]].filter(Boolean);
+    podium.innerHTML = top3
+      .map((r) => {
+        const isFirst = r === rows[0];
+        return `<div class="bg-[#0b111e] border ${isFirst ? "border-amber-400 py-3" : "border-slate-800 py-2"} rounded-xl px-2 text-center">
+          <div class="text-base">${isFirst ? "👑" : "🏅"}</div>
+          <div class="text-[11px] font-black text-white truncate">${r.name}</div>
+          <div class="text-[10px] text-emerald-400 font-bold">${r.total_won.toFixed(0)} Br</div>
+        </div>`;
+      })
+      .join("");
+
+    list.innerHTML = rows.slice(3)
       .map((r, i) => `<div class="flex justify-between items-center py-1.5 border-b border-slate-800/70">
-        <div><span class="text-amber-400 font-black">#${i + 1}</span> <span class="font-bold text-white">${r.name}</span> <span class="text-[10px] text-slate-400">(${r.wins} wins)</span></div>
+        <div><span class="text-amber-400 font-black">#${i + 4}</span> <span class="font-bold text-white">${r.name}</span> <span class="text-[10px] text-slate-400">(${r.wins} wins)</span></div>
         <div class="font-black text-emerald-400">${r.total_won.toFixed(2)} ETB</div>
+      </div>`)
+      .join("");
+  }
+
+  async function loadProfileStats() {
+    const res = await fetch("/api/profile/stats", { headers: authHeaders() });
+    if (!res.ok) return;
+    const data = await res.json();
+    el("p-tickets-week").textContent = data.tickets_week;
+    el("p-won-week").textContent = `${data.won_week.toFixed(2)} ETB`;
+    const hist = el("game-history-list");
+    if (!data.games.length) {
+      hist.innerHTML = `<div class="text-center py-6 text-slate-500">ታሪክ የለም (No games played yet)</div>`;
+      return;
+    }
+    hist.innerHTML = data.games
+      .map((g) => `<div class="flex justify-between items-center py-2 border-b border-slate-800/70">
+        <div>
+          <div class="font-bold text-white">Round #${g.round_id} • Card #${g.card_number}</div>
+          <div class="text-[10px] text-slate-400">Stake: ${g.stake} ETB [${g.status}]</div>
+        </div>
+        <div class="font-black ${g.won ? "text-emerald-400" : "text-slate-500"}">
+          ${g.won ? `+${g.prize.toFixed(2)} ETB` : "—"}
+        </div>
       </div>`)
       .join("");
   }
@@ -659,6 +703,140 @@
     webToken = "";
     if (ws) ws.close();
     showAuthScreen("login");
+  };
+
+  // Profile sub-tabs & actions
+  el("btn-prof-account").onclick = () => {
+    el("prof-tab-account").classList.remove("hidden");
+    el("prof-tab-history").classList.add("hidden");
+    el("btn-prof-account").className = "px-2.5 py-1 rounded-md bg-emerald-600 text-white";
+    el("btn-prof-history").className = "px-2.5 py-1 rounded-md text-slate-400";
+  };
+  el("btn-prof-history").onclick = () => {
+    el("prof-tab-account").classList.add("hidden");
+    el("prof-tab-history").classList.remove("hidden");
+    el("btn-prof-history").className = "px-2.5 py-1 rounded-md bg-emerald-600 text-white";
+    el("btn-prof-account").className = "px-2.5 py-1 rounded-md text-slate-400";
+    loadProfileStats();
+  };
+  el("btn-copy-share").onclick = () => {
+    navigator.clipboard.writeText(el("p-share-link").value);
+    showToast("Referral link copied!", false);
+  };
+
+  // Wallet Deposit / Withdraw Modals
+  let paymentMethodsCache = null;
+  function updateDepositAgentBox() {
+    if (!paymentMethodsCache) return;
+    const m = paymentMethodsCache.methods[el("dep-method").value];
+    if (m) {
+      el("dep-agent-name").textContent = m.name;
+      el("dep-agent-acc").textContent = m.account;
+    }
+  }
+  el("dep-method").onchange = updateDepositAgentBox;
+  el("btn-copy-agent").onclick = () => {
+    navigator.clipboard.writeText(el("dep-agent-acc").textContent);
+    showToast("Account copied!", false);
+  };
+  el("btn-open-deposit").onclick = async () => {
+    const res = await fetch("/api/payment-methods");
+    paymentMethodsCache = await res.json();
+    el("dep-method").innerHTML = Object.entries(paymentMethodsCache.methods)
+      .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
+      .join("");
+    updateDepositAgentBox();
+    el("modal-deposit").classList.remove("hidden");
+  };
+  el("form-deposit").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/wallet/deposit", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        method: el("dep-method").value,
+        amount: Number(el("dep-amount").value),
+        reference_id: el("dep-ref").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.detail || "Deposit failed", true);
+    el("modal-deposit").classList.add("hidden");
+    el("form-deposit").reset();
+    showToast("Deposit submitted for admin approval!", false);
+    loadWallet();
+  };
+
+  el("btn-open-withdraw").onclick = () => el("modal-withdraw").classList.remove("hidden");
+  el("form-withdraw").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/wallet/withdraw", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        method: el("wd-method").value,
+        amount: Number(el("wd-amount").value),
+        account_number: el("wd-account").value,
+        account_name: el("wd-name").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.detail || "Withdrawal failed", true);
+    el("modal-withdraw").classList.add("hidden");
+    showToast("Withdrawal request submitted!", false);
+    loadUser();
+    loadWallet();
+  };
+
+  // Promo, Change Password, Guide & Support Modals
+  el("btn-open-promo").onclick = () => el("modal-promo").classList.remove("hidden");
+  el("form-promo").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/promo/redeem", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ code: el("promo-code-input").value }),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.detail || "Invalid promo code", true);
+    el("modal-promo").classList.add("hidden");
+    el("form-promo").reset();
+    showToast(`Promo redeemed! +${data.amount.toFixed(2)} ETB`, false);
+    loadUser();
+  };
+
+  el("btn-open-chpass").onclick = () => el("modal-chpass").classList.remove("hidden");
+  el("form-chpass").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        current_password: el("cp-current").value,
+        new_password: el("cp-new").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.detail || "Failed", true);
+    el("modal-chpass").classList.add("hidden");
+    el("form-chpass").reset();
+    showToast("Password updated!", false);
+  };
+
+  el("btn-open-guide").onclick = () => {
+    el("modal-info-title").textContent = "📖 የጨዋታው መመሪያ እና ደንብ";
+    el("modal-info-body").textContent =
+      "1. ከ 10, 20, 50, ወይም 100 ETB መደብ ይምረጡ።\n" +
+      "2. ከ 1-100 ካርቴላ ይምረጡ።\n" +
+      "3. አግድም፣ ቁልቁል፣ ሰያፍ ወይም 4 ማዕዘን ሲሞሉ BINGO! ይጫኑ።\n" +
+      "4. Play Wallet ለመጫወት ብቻ ነው፤ Main Wallet በማንኛውም ሰዓት ወጪ ይደረጋል።";
+    el("modal-info").classList.remove("hidden");
+  };
+  el("btn-open-support").onclick = () => {
+    el("modal-info-title").textContent = "📞 እርዳታ (Support)";
+    el("modal-info-body").textContent =
+      "ማንኛውም ጥያቄ ወይም የክፍያ ችግር ካለዎት በቴሌግራም ቦቱ (@jebena_bingo_bot) ላይ 🆘 እርዳታ የሚለውን ይጫኑ።";
+    el("modal-info").classList.remove("hidden");
   };
 
   loadUser().then((u) => {
