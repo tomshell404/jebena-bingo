@@ -26,15 +26,20 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "cancel_btn": "❌ ሰርዝ",
         "cancelled": "ሂደቱ ተሰርዟል።",
 
-        # Main Menu Buttons
-        "btn_play": "🎮 ቢንጎ ይጫወቱ",
-        "btn_deposit": "💰 ገንዘብ ያስገቡ",
-        "btn_withdraw": "💸 ገንዘብ ያውጡ",
-        "btn_balance": "💳 ቀሪ ሂሳብ",
-        "btn_promo": "🎟️ ኩፖን ኮድ",
-        "btn_invite": "👥 ጓደኛ ይጋብዙ",
+        # Main Menu Buttons (6-row pro layout)
+        "btn_play": "🎮 ጌም ይጫወቱ (PLAY)",
+        "btn_profile": "👤 ፕሮፋይል",
+        "btn_balance": "💰 ሂሳብ",
+        "btn_deposit": "📥 ገቢ (Deposit)",
+        "btn_withdraw": "📤 ወጪ (Withdraw)",
+        "btn_invite": "🔗 ጋብዝ & አግኝ",
+        "btn_promote": "🗣️ ድርጅቱን አስተዋውቅ",
+        "btn_promo": "🎟️ ፕሮሞ ኮድ",
+        "btn_language": "🌐 ቋንቋ (Language)",
+        "btn_guide": "📖 መመሪያ",
+        "btn_support": "🆘 እርዳታ",
+        "btn_rules": "📜 ደንቦች",
         "btn_history": "📜 ታሪክ",
-        "btn_language": "⚙️ ቋንቋ",
 
         # Play
         "play_local_notice": "🎮 ጀበና ቢንጎ | Jebena Bingo ለመክፈት ከታች ያለውን ሊንክ ይጫኑ (በአካባቢያዊ ሙከራ ሁነታ):\n{url}/app\n\n💡 በTelegram ውስጥ ለመክፈት ngrok ወይም cloudflared HTTPS ሊንክ በ .env ውስጥ WEBAPP_URL ላይ ያስገቡ።",
@@ -42,10 +47,47 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
 
         # Balance & History
         "balance_info": (
-            "💳 <b>የሂሳብዎ ዝርዝር</b>\n\n"
-            "💵 ዋና ሂሳብ (ለማውጣት የሚቻል): <b>{main:.2f} ብር</b>\n"
-            "🎁 ቦነስ ሂሳብ (ለመጫወት ብቻ): <b>{bonus:.2f} ብር</b>\n"
-            "🔒 በሂደት ላይ ያለ (Pending): <b>{locked:.2f} ብር</b>"
+            "💰 <b>የሂሳብ ማረጋገጫ:</b>\n\n"
+            "🟢 መጫወቻ ሂሳብ (Play): <b>{bonus:.2f} ETB</b>\n"
+            "🟡 ዋና ሂሳብ (Main): <b>{main:.2f} ETB</b>\n"
+            "🔒 በሂደት ላይ (Pending): <b>{locked:.2f} ETB</b>"
+        ),
+        "profile_info": (
+            "👤 <b>የተጫዋች ፕሮፋይል</b>\n\n"
+            "📛 ስም: <b>{name}</b>\n"
+            "📱 ስልክ: <code>{phone}</code>\n"
+            "🆔 መለያ: <code>{tg_id}</code>\n"
+            "🟢 መጫወቻ ሂሳብ (Play): <b>{bonus:.2f} ETB</b>\n"
+            "🟡 ዋና ሂሳብ (Main): <b>{main:.2f} ETB</b>"
+        ),
+        "promote_text": (
+            "🗣️ <b>ጀበና ቢንጎን ያስተዋውቁና ይሸለሙ!</b>\n\n"
+            "ከታች ያለውን መልእክት ለጓደኞችዎ ወይም ለግሩፖች ያጋሩ:\n\n"
+            "🔥 <b>ጀበና ቢንጎ | JEBENA BINGO!</b>\n"
+            "🎁 ሲመዘገቡ <b>20 ETB ነፃ ቦነስ</b> ያግኙ!\n"
+            "👉 {link}"
+        ),
+        "rules_text": (
+            "📜 <b>የጨዋታው ደንቦች:</b>\n\n"
+            "1️⃣ <b>የሂሳብ ደንቦች:</b>\n"
+            "🟢 <b>መጫወቻ ሂሳብ:</b> ካርድ ገዝቶ ለመጫወት ብቻ የሚያገለግል ሲሆን በፍፁም ወጪ (Withdraw) ማድረግ አይቻልም።\n"
+            "🟡 <b>ዋና ሂሳብ:</b> ተጫውተው ሲያሸንፉ ወይም ገቢ ሲያደርጉ የሚገባ ሲሆን በማንኛውም ሰዓት ወጪ ማድረግ ይችላሉ።\n\n"
+            "2️⃣ <b>የገቢ ደንብ:</b>\n"
+            "👉 ከ ቴሌብር ወደ ቴሌብር\n"
+            "👉 ከ ሲቢኢ ብር ወደ ሲቢኢ ብር ብቻ ያስገቡ።\n\n"
+            "3️⃣ <b>ማረጋገጫ:</b> ገቢ ሲያደርጉ የደረሰዎትን ትክክለኛ የባንክ (SMS/TxRef ወይም ሊንክ) በትክክል ያስገቡ።\n"
+            "4️⃣ <b>እድሜ:</b> ተጫዋቾች ከ 21 ዓመት በላይ መሆን አለባቸው።"
+        ),
+        "guide_text": (
+            "📖 <b>እንዴት መጫወት እና ማሸነፍ ይቻላል?</b>\n\n"
+            "1. ከታች <b>🎮 ጌም ይጫወቱ (PLAY)</b> የሚለውን ይጫኑ።\n"
+            "2. የሚፈልጉትን መደብ (10, 20, 50, 100 ETB) ይምረጡ።\n"
+            "3. ከ 1-100 ካርቴላ ይምረጡ (ካርዱ ወዲያውኑ ይያዛል)።\n"
+            "4. ቁጥሮች ሲወጡ አግድም፣ ቁልቁል፣ ሰያፍ ወይም 4 ማዕዘን ሲሞሉ <b>BINGO!</b> ይጫኑ!"
+        ),
+        "support_text": (
+            "🆘 <b>እርዳታ እና ድጋፍ</b>\n\n"
+            "ማንኛውም ጥያቄ ወይም የክፍያ ችግር ካለዎት Transaction IDዎን በመያዝ የድጋፍ አገልግሎታችንን ያግኙ።"
         ),
         "history_empty": "📜 እስካሁን ምንም የግብይት ታሪክ የለዎትም።",
         "history_header": "📜 <b>የቅርብ ጊዜ ግብይቶችዎ:</b>\n\n",
@@ -81,9 +123,12 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "promo_invalid": "❌ ይህ ኩፖን ኮድ የተሳሳተ፣ ጊዜው ያለፈበት ወይም አስቀድመው የተጠቀሙበት ነው።",
         "promo_success": "🎉 ኩፖን <b>{code}</b> ተቀባይነት አግኝቷል! <b>{amount:.2f} ብር</b> ወደ ቦነስ ሂሳብዎ ገብቷል።",
         "invite_text": (
-            "👥 <b>ጓደኞችዎን ይጋብዙና ቦነስ ያግኙ!</b>\n\n"
-            "ጓደኛዎ በሊንክዎ ተመዝግቦ የመጀመሪያ ገቢ ሲያደርግ <b>{bonus:.2f} ብር</b> ቦነስ ያገኛሉ!\n\n"
-            "🔗 የእርስዎ መጋበዣ ሊንክ:\n<code>{link}</code>"
+            "🔗 <b>ጋብዝ & አግኝ</b>\n\n"
+            "ይህንን የራስዎ የሆነ መጋበዣ ሊንክ ለጓደኞችዎ ይላኩ። ጓደኛዎ በእርስዎ ሊንክ ገብቶ ሲመዘገብ እና ገቢ ሲያደርግ <b>{bonus:.2f} ETB</b> መጫወቻ ቦነስ ያገኛሉ!\n\n"
+            "👇 የጋብዝ ሊንክዎ:\n<code>{link}</code>\n\n"
+            "📊 <b>የእርስዎ መረጃ (Your Stats):</b>\n"
+            "👥 የጋበዙት ሰው (Invited): <b>{invited} ሰው</b>\n"
+            "💰 አሁን ያለው መጫወቻ ሂሳብ: <b>{bonus_bal:.2f} ETB</b>"
         ),
         "referral_reward_user": "🎁 አንድ የጋበዙት ጓደኛ የመጀመሪያ ገቢ ስላደረገ <b>{bonus:.2f} ብር</b> ቦነስ አግኝተዋል!",
 
@@ -130,15 +175,20 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "cancel_btn": "❌ Cancel",
         "cancelled": "Action cancelled.",
 
-        # Main Menu Buttons
-        "btn_play": "🎮 Play Bingo",
-        "btn_deposit": "💰 Deposit",
-        "btn_withdraw": "💸 Withdraw",
-        "btn_balance": "💳 Balance",
+        # Main Menu Buttons (6-row pro layout)
+        "btn_play": "🎮 Play Bingo (PLAY)",
+        "btn_profile": "👤 Profile",
+        "btn_balance": "💰 Balance",
+        "btn_deposit": "📥 Deposit",
+        "btn_withdraw": "📤 Withdraw",
+        "btn_invite": "🔗 Invite & Earn",
+        "btn_promote": "🗣️ Promote",
         "btn_promo": "🎟️ Promo Code",
-        "btn_invite": "👥 Invite Friends",
+        "btn_language": "🌐 Language",
+        "btn_guide": "📖 Guide",
+        "btn_support": "🆘 Support",
+        "btn_rules": "📜 Rules",
         "btn_history": "📜 History",
-        "btn_language": "⚙️ Language",
 
         # Play
         "play_local_notice": "🎮 Open ጀበና ቢንጎ | Jebena Bingo in your browser (local TEST_MODE):\n{url}/app\n\n💡 To launch inside Telegram, set WEBAPP_URL to your https:// ngrok or cloudflared URL in .env.",
@@ -146,10 +196,46 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
 
         # Balance & History
         "balance_info": (
-            "💳 <b>Your Wallet</b>\n\n"
-            "💵 Main Balance (Withdrawable): <b>{main:.2f} ETB</b>\n"
-            "🎁 Bonus Balance (Play-only): <b>{bonus:.2f} ETB</b>\n"
+            "💰 <b>Wallet Balance:</b>\n\n"
+            "🟢 Play Wallet (Bonus): <b>{bonus:.2f} ETB</b>\n"
+            "🟡 Main Wallet (Withdrawable): <b>{main:.2f} ETB</b>\n"
             "🔒 Pending Withdrawal: <b>{locked:.2f} ETB</b>"
+        ),
+        "profile_info": (
+            "👤 <b>Player Profile</b>\n\n"
+            "📛 Name: <b>{name}</b>\n"
+            "📱 Phone: <code>{phone}</code>\n"
+            "🆔 ID: <code>{tg_id}</code>\n"
+            "🟢 Play Wallet: <b>{bonus:.2f} ETB</b>\n"
+            "🟡 Main Wallet: <b>{main:.2f} ETB</b>"
+        ),
+        "promote_text": (
+            "🗣️ <b>Promote Jebena Bingo & Earn!</b>\n\n"
+            "Forward this message to friends or groups:\n\n"
+            "🔥 <b>ጀበና ቢንጎ | JEBENA BINGO!</b>\n"
+            "🎁 Get a <b>20 ETB Free Registration Bonus</b>!\n"
+            "👉 {link}"
+        ),
+        "rules_text": (
+            "📜 <b>Game Rules:</b>\n\n"
+            "1️⃣ <b>Wallet Rules:</b>\n"
+            "🟢 <b>Play Wallet:</b> Used only for buying bingo cards; cannot be withdrawn.\n"
+            "🟡 <b>Main Wallet:</b> Winnings and deposits; withdrawable anytime.\n\n"
+            "2️⃣ <b>Deposit Rules:</b>\n"
+            "👉 Transfer Telebirr-to-Telebirr or CBE Birr-to-CBE Birr.\n"
+            "3️⃣ <b>Verification:</b> Submit your exact SMS/TxRef or receipt link.\n"
+            "4️⃣ <b>Age:</b> Players must be 21+."
+        ),
+        "guide_text": (
+            "📖 <b>How to Play & Win</b>\n\n"
+            "1. Tap <b>🎮 Play Bingo (PLAY)</b>.\n"
+            "2. Choose a stake room (10, 20, 50, or 100 ETB).\n"
+            "3. Pick your lucky card (1–100).\n"
+            "4. Complete any Row, Column, Diagonal, or Four Corners and tap <b>BINGO!</b>"
+        ),
+        "support_text": (
+            "🆘 <b>Help & Support</b>\n\n"
+            "If you have any payment or game issues, please contact support with your Transaction ID."
         ),
         "history_empty": "📜 You have no transactions yet.",
         "history_header": "📜 <b>Recent Transactions:</b>\n\n",
@@ -185,9 +271,12 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "promo_invalid": "❌ Invalid, expired, or already redeemed promo code.",
         "promo_success": "🎉 Promo <b>{code}</b> redeemed! <b>{amount:.2f} ETB</b> added to your Bonus Balance.",
         "invite_text": (
-            "👥 <b>Invite Friends & Earn!</b>\n\n"
-            "Earn <b>{bonus:.2f} ETB</b> Bonus Balance when your invited friend makes their first approved deposit!\n\n"
-            "🔗 Your Referral Link:\n<code>{link}</code>"
+            "🔗 <b>Invite & Earn</b>\n\n"
+            "Share your referral link with friends. Earn <b>{bonus:.2f} ETB</b> Play Bonus when they join and complete their first deposit!\n\n"
+            "👇 Your Referral Link:\n<code>{link}</code>\n\n"
+            "📊 <b>Your Stats:</b>\n"
+            "👥 Invited: <b>{invited} users</b>\n"
+            "💰 Current Play Wallet: <b>{bonus_bal:.2f} ETB</b>"
         ),
         "referral_reward_user": "🎁 Your invited friend completed their first deposit! You earned <b>{bonus:.2f} ETB</b> bonus!",
 

@@ -13,7 +13,7 @@ from security import validate_telegram_init_data
 
 
 def test_i18n_bilingual():
-    assert "ቢንጎ" in t("am", "btn_play")
+    assert "PLAY" in t("am", "btn_play")
     assert "Play Bingo" in t("en", "btn_play")
 
 

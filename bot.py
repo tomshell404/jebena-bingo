@@ -52,10 +52,11 @@ def main_menu_keyboard(lang: str) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text=t(lang, "btn_play"))],
+            [KeyboardButton(text=t(lang, "btn_profile")), KeyboardButton(text=t(lang, "btn_balance"))],
             [KeyboardButton(text=t(lang, "btn_deposit")), KeyboardButton(text=t(lang, "btn_withdraw"))],
-            [KeyboardButton(text=t(lang, "btn_balance")), KeyboardButton(text=t(lang, "btn_promo"))],
-            [KeyboardButton(text=t(lang, "btn_invite")), KeyboardButton(text=t(lang, "btn_history"))],
-            [KeyboardButton(text=t(lang, "btn_language"))],
+            [KeyboardButton(text=t(lang, "btn_invite")), KeyboardButton(text=t(lang, "btn_promote"))],
+            [KeyboardButton(text=t(lang, "btn_promo")), KeyboardButton(text=t(lang, "btn_language"))],
+            [KeyboardButton(text=t(lang, "btn_guide")), KeyboardButton(text=t(lang, "btn_support")), KeyboardButton(text=t(lang, "btn_rules"))],
         ],
         resize_keyboard=True,
     )
@@ -367,11 +368,76 @@ async def handle_invite(message: Message) -> None:
         return
     async with async_session_factory() as session:
         bonus = await get_setting_float(session, "referral_bonus", settings.REFERRAL_BONUS_ETB)
+        invited_count = await session.scalar(
+            select(func.count(User.id)).where(User.referred_by == user.telegram_id)
+        )
     link = f"https://t.me/{settings.BOT_USERNAME}?start=ref_{user.telegram_id}"
     await message.answer(
-        t(user.language, "invite_text", bonus=bonus, link=link),
+        t(
+            user.language,
+            "invite_text",
+            bonus=bonus,
+            link=link,
+            invited=int(invited_count or 0),
+            bonus_bal=user.bonus_balance,
+        ),
         parse_mode="HTML",
     )
+
+
+@router.message(F.text.in_(all_button_texts("btn_profile")))
+async def handle_profile(message: Message) -> None:
+    user = await ensure_registered(message)
+    if not user:
+        return
+    await message.answer(
+        t(
+            user.language,
+            "profile_info",
+            name=user.full_name,
+            phone=user.phone_number or "—",
+            tg_id=user.telegram_id,
+            bonus=user.bonus_balance,
+            main=user.main_balance,
+        ),
+        parse_mode="HTML",
+    )
+
+
+@router.message(F.text.in_(all_button_texts("btn_promote")))
+async def handle_promote(message: Message) -> None:
+    user = await ensure_registered(message)
+    if not user:
+        return
+    link = f"https://t.me/{settings.BOT_USERNAME}?start=ref_{user.telegram_id}"
+    await message.answer(t(user.language, "promote_text", link=link), parse_mode="HTML")
+
+
+@router.message(F.text.in_(all_button_texts("btn_rules")))
+async def handle_rules(message: Message) -> None:
+    user, _ = await get_or_create_user(message.from_user)
+    await message.answer(t(user.language, "rules_text"), parse_mode="HTML")
+
+
+@router.message(F.text.in_(all_button_texts("btn_guide")))
+async def handle_guide(message: Message) -> None:
+    user, _ = await get_or_create_user(message.from_user)
+    webapp_url = settings.WEBAPP_URL.rstrip("/")
+    if webapp_url.startswith("https://"):
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=t(user.language, "btn_play"), web_app=WebAppInfo(url=f"{webapp_url}/app"))]
+            ]
+        )
+        await message.answer(t(user.language, "guide_text"), reply_markup=kb, parse_mode="HTML")
+    else:
+        await message.answer(t(user.language, "guide_text"), parse_mode="HTML")
+
+
+@router.message(F.text.in_(all_button_texts("btn_support")))
+async def handle_support(message: Message) -> None:
+    user, _ = await get_or_create_user(message.from_user)
+    await message.answer(t(user.language, "support_text"), parse_mode="HTML")
 
 
 # ==========================================
