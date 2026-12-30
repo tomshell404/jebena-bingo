@@ -189,9 +189,29 @@ async def get_i18n(lang: str):
     return JSONResponse(TRANSLATIONS[code])
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health_check():
-    return {"status": "ok"}
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+
+    db_ok = True
+    try:
+        async with async_session_factory() as session:
+            await session.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+
+    return JSONResponse(
+        content={
+            "status": "ok" if db_ok else "degraded",
+            "service": "jebena-bingo",
+            "db": "ok" if db_ok else "error",
+            "rooms": len(game_manager.rooms),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+        status_code=200 if db_ok else 503,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 class WebRegisterPayload(BaseModel):

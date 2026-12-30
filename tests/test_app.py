@@ -73,6 +73,14 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
     monkeypatch.setattr(settings, "BOT_TOKEN", "YOUR_TELEGRAM_BOT_TOKEN_HERE")
 
     with TestClient(app) as client:
+        r_health = client.get("/health")
+        assert r_health.status_code == 200
+        assert r_health.json()["status"] == "ok"
+        assert r_health.json()["db"] == "ok"
+
+        r_head = client.head("/health")
+        assert r_head.status_code == 200
+
         r_app = client.get("/app")
         assert r_app.status_code == 200
         assert "Jebena Bingo" in r_app.text
