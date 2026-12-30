@@ -510,7 +510,45 @@
     </div>
   </div>
 
-  <!-- Info Modal (Guide / Support) -->
+  <!-- Guide & Rules Modal (Visual 4-Pattern Pro Layout) -->
+  <div id="modal-guide" class="hidden fixed inset-0 z-50 bg-[#0b111e] flex flex-col p-4 overflow-y-auto">
+    <div class="max-w-lg mx-auto w-full space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <button onclick="document.getElementById('modal-guide').classList.add('hidden')" class="text-xs text-slate-400 hover:text-white font-bold">Close</button>
+        <h3 class="text-sm font-black text-white">የጨዋታው መመሪያ እና ደንብ</h3>
+        <div class="w-8"></div>
+      </div>
+
+      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="font-black text-white">ጀበና ቢንጎ — የተጠቃሚ መመሪያ እና የስምምነት ውል</div>
+        <p class="text-[11px] text-slate-400">
+          እንኳን ወደ ጀበና ቢንጎ ቤተሰብ በደህና መጡ! መዝናናትን እና ደህንነትን ቅድሚያ የምንሰጣቸው ጉዳዮች ናቸው። መጫወት ከመጀመርዎ በፊት እነዚህን መመሪያዎች በጥንቃቄ ያንብቡ:
+        </p>
+        <div class="font-bold text-emerald-400">1. የጨዋታው ባህሪ እና አሠራር</div>
+        <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+          <li>ሙሉ በሙሉ በዕድል የሚታይ: የጀበና ቢንጎ ውጤቶች ሙሉ በሙሉ በዕድል እና በዘፈቀደ (Random) ይወሰናሉ።</li>
+          <li>አውቶማቲክ አሸናፊ: የማሸነፊያ ቁጥሮች ሲሞሉ ሲስተሙ በራሱ BINGO ብሎ አሸናፊውን ያሳያል።</li>
+          <li>ለመዝናኛ ብቻ: ከ21 ዓመት በላይ ለሆኑ ተጫዋቾች የተዘጋጀ ነው።</li>
+        </ul>
+        <div class="font-bold text-emerald-400">2. የአካውንት እና የክፍያ አስተዳደር</div>
+        <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+          <li>ወደ ጀበና ቢንጎ ሂሳብ የሚገባ ማንኛውም ገንዘብ በቀጥታ ለጨዋታ የተመደበ ነው። ዋና ሂሳብዎን በማንኛውም ሰዓት ወጪ ማድረግ ይችላሉ።</li>
+        </ul>
+      </div>
+
+      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="text-xs font-black text-amber-400">🏆 ማሸነፊያ መንገዶች (Winning Patterns)</div>
+        <div class="text-[11px] text-slate-400">ከታች ባሉት አራት ቅርፆች መሠረት አምስት ቁጥሮችን ካገኙ ወዲያውኑ BINGO ያሸንፋሉ:</div>
+        <div id="guide-patterns-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1"></div>
+      </div>
+
+      <button onclick="document.getElementById('modal-guide').classList.add('hidden')" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-lg">
+        ተረዳሁ (Got It)
+      </button>
+    </div>
+  </div>
+
+  <!-- Info Modal (Support) -->
   <div id="modal-info" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
       <div class="flex justify-between items-center">
@@ -555,6 +593,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

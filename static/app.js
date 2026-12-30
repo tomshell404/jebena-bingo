@@ -824,13 +824,29 @@
   };
 
   el("btn-open-guide").onclick = () => {
-    el("modal-info-title").textContent = "📖 የጨዋታው መመሪያ እና ደንብ";
-    el("modal-info-body").textContent =
-      "1. ከ 10, 20, 50, ወይም 100 ETB መደብ ይምረጡ።\n" +
-      "2. ከ 1-100 ካርቴላ ይምረጡ።\n" +
-      "3. አግድም፣ ቁልቁል፣ ሰያፍ ወይም 4 ማዕዘን ሲሞሉ BINGO! ይጫኑ።\n" +
-      "4. Play Wallet ለመጫወት ብቻ ነው፤ Main Wallet በማንኛውም ሰዓት ወጪ ይደረጋል።";
-    el("modal-info").classList.remove("hidden");
+    const patterns = [
+      { label: "1. በአግድም (Row)", active: (r, c) => r === 2 },
+      { label: "2. ወደ ታች (Col)", active: (r, c) => c === 2 },
+      { label: "3. በሰያፍ (Diag)", active: (r, c) => r === c },
+      { label: "4. አራት ጥግ (Corners)", active: (r, c) => (r === 0 || r === 4) && (c === 0 || c === 4) },
+    ];
+    const container = el("guide-patterns-grid");
+    container.innerHTML = patterns
+      .map((p) => {
+        let cells = "";
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const on = p.active(r, c);
+            cells += `<div class="w-3.5 h-3.5 rounded-sm ${on ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]" : "bg-slate-800"}"></div>`;
+          }
+        }
+        return `<div class="flex flex-col items-center gap-1.5">
+          <div class="text-[10px] font-bold text-slate-300">${p.label}</div>
+          <div class="grid grid-cols-5 gap-0.5 p-1.5 rounded-lg bg-[#0b111e] border border-slate-800">${cells}</div>
+        </div>`;
+      })
+      .join("");
+    el("modal-guide").classList.remove("hidden");
   };
   el("btn-open-support").onclick = () => {
     el("modal-info-title").textContent = "📞 እርዳታ (Support)";

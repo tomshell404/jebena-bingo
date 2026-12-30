@@ -305,6 +305,24 @@ class BingoRoom:
                     }
                 )
 
+                # Automatically check all active cards for a winner on every drawn ball
+                drawn_set = set(current_balls)
+                auto_winner: Optional[Tuple[int, Dict[str, Any], str]] = None
+                async with self.lock:
+                    if self.status != "playing":
+                        return
+                    for c_num, c_info in self.claimed_cards.items():
+                        pat = check_bingo_win(c_info["grid"], drawn_set)
+                        if pat is not None:
+                            auto_winner = (c_num, c_info, pat)
+                            break
+
+                if auto_winner is not None:
+                    c_num, c_info, pat = auto_winner
+                    await asyncio.sleep(0.6)
+                    await self._finalize_winner(c_num, c_info, pat)
+                    return
+
                 await asyncio.sleep(settings.BALL_DRAW_INTERVAL_SECONDS)
 
             # 4. All 75 balls drawn without claim
@@ -326,19 +344,12 @@ class BingoRoom:
         except Exception as exc:
             print(f"[BingoRoom {self.stake}] Loop error: {exc}")
 
-    async def claim_bingo(self, telegram_id: int, card_number: int) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    async def _finalize_winner(
+        self, card_number: int, card_info: Dict[str, Any], pattern: str
+    ) -> Optional[Dict[str, Any]]:
         async with self.lock:
             if self.status != "playing":
-                return False, "Game is not currently active.", None
-            card_info = self.claimed_cards.get(card_number)
-            if not card_info or card_info["telegram_id"] != telegram_id:
-                return False, "You do not own this card.", None
-
-            pattern = check_bingo_win(card_info["grid"], set(self.drawn_balls))
-            if pattern is None:
-                return False, "Not a valid Bingo yet!", None
-
-            # Valid Bingo! End round and pay winner atomically
+                return None
             self.status = "finished"
             total_pool = round(len(self.claimed_cards) * self.stake, 2)
 
@@ -380,7 +391,7 @@ class BingoRoom:
             masked_phone = (raw_phone[:4] + "XXXXXX") if len(raw_phone) >= 4 else "09XXXXXX"
 
             self.winner_info = {
-                "telegram_id": telegram_id,
+                "telegram_id": card_info["telegram_id"],
                 "player_name": card_info["player_name"],
                 "player_phone": masked_phone,
                 "card_number": card_number,
@@ -393,7 +404,24 @@ class BingoRoom:
 
         await self.broadcast({"type": "bingo_winner", "winner": self.winner_info})
         asyncio.create_task(self._delayed_reset())
-        return True, "BINGO!", self.winner_info
+        return self.winner_info
+
+    async def claim_bingo(self, telegram_id: int, card_number: int) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+        async with self.lock:
+            if self.status != "playing":
+                return False, "Game is not currently active.", None
+            card_info = self.claimed_cards.get(card_number)
+            if not card_info or card_info["telegram_id"] != telegram_id:
+                return False, "You do not own this card.", None
+
+            pattern = check_bingo_win(card_info["grid"], set(self.drawn_balls))
+            if pattern is None:
+                return False, "Not a valid Bingo yet!", None
+
+        winner_info = await self._finalize_winner(card_number, card_info, pattern)
+        if winner_info is None:
+            return False, "Round already finished.", None
+        return True, "BINGO!", winner_info
 
     async def _delayed_reset(self) -> None:
         await asyncio.sleep(8)
