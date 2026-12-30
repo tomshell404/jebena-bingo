@@ -497,12 +497,15 @@
   }
 
   function renderLobbyGrid() {
-    const grid = el("card-grid-100");
+    const grid = el("card-grid-700");
     grid.innerHTML = "";
     const claimedSet = new Set(roomState.claimed_numbers || []);
-    const mySet = new Set((roomState.my_cards || []).map((c) => c.card_number));
+    const myCards = roomState.my_cards || [];
+    const mySet = new Set(myCards.map((c) => c.card_number));
+    const maxReached = myCards.length >= 4;
 
-    for (let i = 1; i <= 100; i++) {
+    const frag = document.createDocumentFragment();
+    for (let i = 1; i <= 700; i++) {
       const btn = document.createElement("button");
       btn.textContent = i;
       const isMine = mySet.has(i);
@@ -515,15 +518,63 @@
         btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-500/15 border border-slate-500/20 text-slate-400 opacity-30 blur-[1.5px] pointer-events-none select-none cursor-not-allowed";
         btn.disabled = true;
       } else {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#11192c] hover:bg-emerald-600/80 border border-slate-800/90 text-slate-200 hover:text-white transition";
+        btn.className = `h-8 rounded-lg text-[11px] font-bold bg-[#11192c] border border-slate-800/90 text-slate-200 transition ${
+          maxReached ? "opacity-50 cursor-not-allowed" : "hover:bg-emerald-600/80 hover:text-white"
+        }`;
+        btn.disabled = maxReached;
         btn.onclick = () => {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ action: "claim_card", card_number: i }));
           }
         };
       }
-      grid.appendChild(btn);
+      frag.appendChild(btn);
     }
+    grid.appendChild(frag);
+    renderLobbySelectedTray();
+  }
+
+  function renderLobbySelectedTray() {
+    const tray = el("lobby-selected-tray");
+    const container = el("lobby-selected-cards");
+    const myCards = roomState.my_cards || [];
+    const isPlaying = roomState.status === "playing";
+
+    if (myCards.length === 0 || isPlaying) {
+      tray.classList.add("hidden");
+      return;
+    }
+
+    tray.classList.remove("hidden");
+    el("tray-cards-count").textContent = myCards.length;
+    el("tray-total-stake").textContent = `${myCards.length * (roomState.stake || 10)} ETB`;
+
+    container.innerHTML = myCards
+      .map((card) => {
+        const rowsHtml = card.grid
+          .map((row) =>
+            row
+              .map((val) =>
+                val === "FREE"
+                  ? `<div class="h-4 flex items-center justify-center text-sky-500 text-[9px]">★</div>`
+                  : `<div class="h-4 flex items-center justify-center text-[9px] font-extrabold text-slate-800">${val}</div>`
+              )
+              .join("")
+          )
+          .join("");
+        return `<div class="w-28 shrink-0 bg-white text-slate-900 rounded-xl p-1.5 shadow-lg">
+          <div class="text-center text-[10px] font-black text-slate-700 mb-0.5">#${card.card_number}</div>
+          <div class="grid grid-cols-5 gap-0.5 text-center text-[8px] font-black text-white mb-0.5">
+            <div class="bg-sky-500 rounded-sm">B</div>
+            <div class="bg-indigo-500 rounded-sm">I</div>
+            <div class="bg-purple-500 rounded-sm">N</div>
+            <div class="bg-emerald-500 rounded-sm">G</div>
+            <div class="bg-orange-500 rounded-sm">O</div>
+          </div>
+          <div class="grid grid-cols-5 gap-0.5">${rowsHtml}</div>
+        </div>`;
+      })
+      .join("");
   }
 
   function renderBalls() {
@@ -665,10 +716,6 @@
   }
 
   // Event Listeners
-  document.querySelectorAll(".stake-btn").forEach((btn) => {
-    btn.onclick = () => connectRoom(Number(btn.dataset.stake));
-  });
-
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.onclick = () => switchTab(btn.dataset.tab);
   });

@@ -95,6 +95,7 @@ class BingoRoom:
         self.round_id: Optional[int] = None
         self.status: str = "waiting"  # waiting | countdown | playing | finished
         self.countdown_left: int = settings.LOBBY_COUNTDOWN_SECONDS
+        self.commission_pct: float = settings.DEFAULT_HOUSE_COMMISSION_PCT
         self.drawn_balls: List[int] = []
         self.claimed_cards: Dict[int, Dict[str, Any]] = {}
         self.winner_info: Optional[Dict[str, Any]] = None
@@ -117,6 +118,9 @@ class BingoRoom:
                 r.status = "finished"
                 r.finished_at = utc_now()
 
+            self.commission_pct = await get_setting_float(
+                session, "house_commission_pct", settings.DEFAULT_HOUSE_COMMISSION_PCT
+            )
             new_round = GameRound(stake_amount=self.stake, status="waiting", drawn_balls=[])
             session.add(new_round)
             await session.commit()
@@ -126,6 +130,10 @@ class BingoRoom:
     def min_players_to_start(self) -> int:
         return 1 if settings.TEST_MODE else 2
 
+    def net_prize_pool(self) -> float:
+        gross = len(self.claimed_cards) * self.stake
+        return round(gross * (1.0 - self.commission_pct / 100.0), 2)
+
     def get_public_state(self, for_telegram_id: Optional[int] = None) -> Dict[str, Any]:
         my_cards = []
         if for_telegram_id is not None:
@@ -133,7 +141,7 @@ class BingoRoom:
                 if info["telegram_id"] == for_telegram_id:
                     my_cards.append({"card_number": card_num, "grid": info["grid"]})
 
-        total_pool = round(len(self.claimed_cards) * self.stake, 2)
+        total_pool = self.net_prize_pool()
         return {
             "type": "room_state",
             "stake": self.stake,
@@ -165,10 +173,15 @@ class BingoRoom:
         async with self.lock:
             if self.status not in ("waiting", "countdown"):
                 return False, "Round already in progress. Wait for the next round.", None
-            if not (1 <= card_number <= 100):
-                return False, "Invalid card number (must be 1-100).", None
+            if not (1 <= card_number <= 700):
+                return False, "Invalid card number (must be 1-700).", None
             if card_number in self.claimed_cards:
                 return False, f"Card #{card_number} is already taken.", None
+            user_cards_count = sum(
+                1 for c in self.claimed_cards.values() if c["telegram_id"] == telegram_id
+            )
+            if user_cards_count >= 4:
+                return False, "Maximum 4 cards per round.", None
 
             async with async_session_factory() as session:
                 user = await session.scalar(select(User).where(User.telegram_id == telegram_id))
@@ -233,7 +246,7 @@ class BingoRoom:
                     "claimed_numbers": sorted(self.claimed_cards.keys()),
                     "cards_count": len(self.claimed_cards),
                     "player_count": len({c["telegram_id"] for c in self.claimed_cards.values()}),
-                    "total_pool": round(len(self.claimed_cards) * self.stake, 2),
+                    "total_pool": self.net_prize_pool(),
                 }
             )
 
@@ -436,6 +449,9 @@ class BingoRoom:
             self.winner_info = None
 
             async with async_session_factory() as session:
+                self.commission_pct = await get_setting_float(
+                    session, "house_commission_pct", settings.DEFAULT_HOUSE_COMMISSION_PCT
+                )
                 new_round = GameRound(stake_amount=self.stake, status="waiting", drawn_balls=[])
                 session.add(new_round)
                 await session.commit()

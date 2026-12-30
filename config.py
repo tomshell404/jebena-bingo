@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     MIN_DEPOSIT_ETB: float = 20.0
     MIN_WITHDRAW_ETB: float = 50.0
 
-    STAKES: List[int] = [10, 20, 50, 100]
+    STAKES: List[int] = [10]
 
     @property
     def admin_id_list(self) -> List[int]:

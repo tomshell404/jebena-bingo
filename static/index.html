@@ -108,16 +108,8 @@
         </div>
       </div>
 
-      <!-- Stake Pills -->
-      <div class="grid grid-cols-4 gap-1.5" id="stake-buttons">
-        <button data-stake="10" class="stake-btn py-1.5 rounded-xl font-extrabold text-xs bg-emerald-600 text-white shadow">10 Br</button>
-        <button data-stake="20" class="stake-btn py-1.5 rounded-xl font-extrabold text-xs bg-[#11192c] border border-slate-800 text-slate-300">20 Br</button>
-        <button data-stake="50" class="stake-btn py-1.5 rounded-xl font-extrabold text-xs bg-[#11192c] border border-slate-800 text-slate-300">50 Br</button>
-        <button data-stake="100" class="stake-btn py-1.5 rounded-xl font-extrabold text-xs bg-[#11192c] border border-slate-800 text-slate-300">100 Br</button>
-      </div>
-
-      <!-- Lobby 1-100 Card Selection -->
-      <section id="lobby-section" class="relative space-y-2">
+      <!-- Lobby 1-700 Card Selection -->
+      <section id="lobby-section" class="relative space-y-2 pb-44">
         <div class="flex items-center justify-between text-xs">
           <div class="font-extrabold text-white">
             <span id="lbl-pick-card">ካርቴላ ይምረጡ</span> (<span id="ui-stake-label">10</span> <span id="lbl-birr">ብር</span>)
@@ -126,14 +118,23 @@
             <span class="px-2 py-0.5 rounded-full bg-[#11192c] border border-sky-500/40 text-[10px] text-sky-300 font-bold">
               <span id="lbl-taken">የተያዙ</span>: <span id="ui-cards-count">0</span>
             </span>
-            <span class="text-[11px] font-bold text-emerald-400"><span id="ui-my-cards-count">0</span></span>
+            <span class="text-[11px] font-bold text-emerald-400"><span id="ui-my-cards-count">0 / 4</span></span>
           </div>
         </div>
 
-        <div id="card-grid-100" class="grid grid-cols-10 gap-1"></div>
+        <div id="card-grid-700" class="grid grid-cols-10 gap-1"></div>
+
+        <!-- Bottom-Up Selected Cards Rollup Tray -->
+        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-20 bg-[#0d1526]/95 backdrop-blur-md border border-emerald-500/40 rounded-t-2xl p-2.5 shadow-[0_-8px_30px_rgba(0,0,0,0.65)] animate-pop">
+          <div class="flex items-center justify-between text-xs mb-2">
+            <span class="font-bold text-slate-200">የመረጧቸው ካርቴላዎች: <b id="tray-cards-count" class="text-emerald-400">0</b></span>
+            <span id="tray-total-stake" class="font-black text-emerald-400">0 ETB</span>
+          </div>
+          <div id="lobby-selected-cards" class="flex gap-2 overflow-x-auto pb-1"></div>
+        </div>
 
         <!-- Floating Live Pool Pill -->
-        <div class="fixed bottom-20 right-4 z-20 w-20 h-20 rounded-full bg-[#0f1a2e]/95 border border-sky-400/50 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col items-center justify-center text-center pointer-events-none">
+        <div class="fixed bottom-20 right-4 z-25 w-20 h-20 rounded-full bg-[#0f1a2e]/95 border border-sky-400/50 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col items-center justify-center text-center pointer-events-none">
           <div class="text-[9px] font-black text-rose-400 flex items-center gap-1">
             <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> LIVE
           </div>
@@ -639,6 +640,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=12"></script>
+  <script src="/static/app.js?v=13"></script>
 </body>
 </html>
