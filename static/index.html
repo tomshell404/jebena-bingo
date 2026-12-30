@@ -287,15 +287,19 @@
     </div>
 
     <!-- TAB: RANK / LEADERBOARD -->
-    <div id="view-rank" class="hidden space-y-3">
-      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-3 space-y-3">
-        <h3 class="text-sm font-black text-amber-400 text-center">🏆 አሸናፊዎች (TOP 10 RANK)</h3>
-        <div id="rank-podium" class="grid grid-cols-3 gap-2 items-end pt-2"></div>
-        <div id="rank-list" class="space-y-1.5 text-xs">Loading...</div>
-      </div>
-      <div id="rank-my-bar" class="bg-[#11192c] border border-emerald-500/30 rounded-xl px-3 py-2 flex justify-between items-center text-xs">
-        <span class="text-slate-300 font-bold">የእርስዎ ደረጃ: <b id="rank-my-pos" class="text-amber-400">—</b></span>
-        <span class="text-emerald-400 font-black" id="rank-my-won">0.00 ETB</span>
+    <div id="view-rank" class="hidden space-y-4 pb-6">
+      <h3 class="text-sm font-black text-amber-400 text-center pt-1">🏆 አሸናፊዎች (TOP 10 RANK)</h3>
+
+      <!-- Top 3 Podium -->
+      <div id="rank-podium" class="grid grid-cols-3 gap-2 items-end pt-5"></div>
+
+      <!-- Ranks 4-10 -->
+      <div id="rank-list" class="space-y-2 text-xs">Loading...</div>
+
+      <!-- Sticky My Rank Bar -->
+      <div id="rank-my-bar" class="bg-[#11192c] border border-amber-500/40 rounded-2xl px-4 py-3 flex justify-between items-center text-xs shadow-lg">
+        <span class="text-amber-300 font-extrabold">የእርስዎ ደረጃ: <b id="rank-my-pos" class="text-white">—</b></span>
+        <span id="rank-my-cards" class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-black">0 ካርዶች</span>
       </div>
     </div>
 
@@ -635,6 +639,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=11"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>

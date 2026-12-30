@@ -247,33 +247,51 @@
   }
 
   async function loadLeaderboard() {
-    const res = await fetch("/api/leaderboard");
+    const res = await fetch("/api/leaderboard", { headers: authHeaders() });
     if (!res.ok) return;
-    const rows = await res.json();
+    const data = await res.json();
+    const rows = data.top || [];
     const podium = el("rank-podium");
     const list = el("rank-list");
+
+    el("rank-my-pos").textContent = data.my_rank ? `#${data.my_rank}` : "—";
+    el("rank-my-cards").textContent = `${data.my_cards || 0} ካርዶች`;
+
     if (!rows.length) {
       podium.innerHTML = "";
-      list.innerHTML = `<div class="text-slate-500 text-center py-4">No winners yet.</div>`;
+      list.innerHTML = `<div class="text-slate-500 text-center py-6 bg-[#11192c] border border-slate-800 rounded-2xl">እስካሁን ተጫዋቾች የሉም (No ranked players yet).</div>`;
       return;
     }
 
-    const top3 = [rows[1], rows[0], rows[2]].filter(Boolean);
-    podium.innerHTML = top3
-      .map((r) => {
-        const isFirst = r === rows[0];
-        return `<div class="bg-[#0b111e] border ${isFirst ? "border-amber-400 py-3" : "border-slate-800 py-2"} rounded-xl px-2 text-center">
-          <div class="text-base">${isFirst ? "👑" : "🏅"}</div>
-          <div class="text-[11px] font-black text-white truncate">${r.name}</div>
-          <div class="text-[10px] text-emerald-400 font-bold">${r.total_won.toFixed(0)} Br</div>
+    const podiumSlots = [
+      { row: rows[1], rank: 2, border: "border-slate-400/50", badgeBg: "bg-slate-300 text-slate-950", pad: "pt-6 pb-3", crown: "" },
+      { row: rows[0], rank: 1, border: "border-amber-400/70 shadow-[0_0_20px_rgba(245,158,11,0.18)]", badgeBg: "bg-amber-400 text-slate-950", pad: "pt-8 pb-4", crown: '<div class="text-lg -mt-8 mb-0.5">👑</div>' },
+      { row: rows[2], rank: 3, border: "border-orange-500/50", badgeBg: "bg-amber-600 text-white", pad: "pt-6 pb-2.5", crown: "" },
+    ];
+
+    podium.innerHTML = podiumSlots
+      .map((s) => {
+        if (!s.row) return `<div></div>`;
+        return `<div class="relative bg-[#11192c] border ${s.border} rounded-2xl ${s.pad} px-2 text-center">
+          <div class="absolute -top-4 left-1/2 -translate-x-1/2 flex flex-col items-center">
+            ${s.crown}
+            <div class="w-8 h-8 rounded-full ${s.badgeBg} font-black text-sm flex items-center justify-center shadow-lg">${s.rank}</div>
+          </div>
+          <div class="text-xs font-extrabold text-white truncate mt-1">${s.row.name}</div>
+          <div class="mt-1.5 inline-block px-2 py-0.5 rounded bg-amber-100/90 text-slate-950 text-[10px] font-black">
+            ${s.row.cards.toLocaleString()} Cards
+          </div>
         </div>`;
       })
       .join("");
 
     list.innerHTML = rows.slice(3)
-      .map((r, i) => `<div class="flex justify-between items-center py-1.5 border-b border-slate-800/70">
-        <div><span class="text-amber-400 font-black">#${i + 4}</span> <span class="font-bold text-white">${r.name}</span> <span class="text-[10px] text-slate-400">(${r.wins} wins)</span></div>
-        <div class="font-black text-emerald-400">${r.total_won.toFixed(2)} ETB</div>
+      .map((r, i) => `<div class="bg-[#11192c] border border-slate-800 border-l-2 border-l-emerald-500 rounded-xl px-3 py-2.5 flex justify-between items-center">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-6 h-6 rounded-full border border-emerald-500/50 bg-emerald-500/10 text-emerald-300 text-[11px] font-black flex items-center justify-center shrink-0">${i + 4}</span>
+          <span class="font-bold text-white truncate">${r.name}</span>
+        </div>
+        <span class="font-black text-emerald-400 shrink-0">${r.cards.toLocaleString()} Cards</span>
       </div>`)
       .join("");
   }

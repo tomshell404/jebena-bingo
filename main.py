@@ -657,26 +657,49 @@ async def api_profile_stats(
 
 
 @app.get("/api/leaderboard")
-async def api_leaderboard():
+async def api_leaderboard(
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    me = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
     async with async_session_factory() as session:
         rows = (
             await session.execute(
                 select(
+                    User.id,
                     User.full_name,
-                    func.coalesce(func.sum(Transaction.amount), 0.0).label("total_won"),
-                    func.count(Transaction.id).label("wins_count"),
+                    func.count(GameCard.id).label("cards_count"),
                 )
-                .join(Transaction, Transaction.user_id == User.id)
-                .where(Transaction.type == "game_win")
+                .join(GameCard, GameCard.user_id == User.id)
                 .group_by(User.id, User.full_name)
-                .order_by(func.sum(Transaction.amount).desc())
+                .order_by(func.count(GameCard.id).desc())
                 .limit(10)
             )
         ).all()
-    return [
-        {"name": r.full_name, "total_won": round(float(r.total_won), 2), "wins": r.wins_count}
-        for r in rows
-    ]
+
+        my_cards = 0
+        my_rank: Optional[int] = None
+        if me is not None:
+            my_cards = int(
+                await session.scalar(
+                    select(func.count(GameCard.id)).where(GameCard.user_id == me.id)
+                )
+                or 0
+            )
+            for idx, r in enumerate(rows, start=1):
+                if r.id == me.id:
+                    my_rank = idx
+                    break
+
+    return {
+        "top": [
+            {"name": r.full_name, "cards": int(r.cards_count)}
+            for r in rows
+        ],
+        "my_rank": my_rank,
+        "my_cards": my_cards,
+    }
 
 
 class LanguageUpdate(BaseModel):
