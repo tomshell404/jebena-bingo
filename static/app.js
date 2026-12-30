@@ -21,6 +21,7 @@
   let voiceOn = true;
   let manualMarked = new Set();
   let lastSpokenBall = null;
+  let lastCountdownRound = null;
   const audioPlayer = new Audio();
   audioPlayer.preload = "auto";
 
@@ -364,6 +365,10 @@
       if (!roomState) return;
       roomState.status = "countdown";
       roomState.countdown_left = data.countdown_left;
+      if (lastCountdownRound !== roomState.round_id) {
+        lastCountdownRound = roomState.round_id;
+        playAudioFile("/static/audio/game_started.mp3");
+      }
       renderStatus();
     } else if (data.type === "game_started") {
       if (!roomState) return;
@@ -371,7 +376,6 @@
       roomState.drawn_balls = [];
       lastSpokenBall = null;
       haptic("success");
-      playAudioFile("/static/audio/game_started.mp3");
       renderAll();
     } else if (data.type === "ball_drawn") {
       if (!roomState) return;
@@ -487,13 +491,13 @@
       const isClaimed = claimedSet.has(i);
 
       if (isMine) {
-        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_10px_rgba(16,185,129,0.5)] cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.6)] cursor-not-allowed";
         btn.disabled = true;
       } else if (isClaimed) {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-700/40 border border-slate-700/30 text-slate-500 opacity-25 blur-[1px] pointer-events-none select-none cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-900/30 border border-transparent text-slate-600 opacity-15 blur-[2px] pointer-events-none select-none cursor-not-allowed";
         btn.disabled = true;
       } else {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#101829] hover:bg-emerald-600/80 border border-slate-800/80 text-slate-300 hover:text-white transition";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#11192c] hover:bg-emerald-600/80 border border-slate-800/90 text-slate-200 hover:text-white transition";
         btn.onclick = () => {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ action: "claim_card", card_number: i }));
