@@ -205,13 +205,23 @@
           </div>
 
           <!-- My Tickets -->
-          <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 space-y-2">
+          <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 space-y-2 min-h-[240px]">
             <div class="text-[11px] font-extrabold text-emerald-400" id="lbl-my-ticket">የእኔ ካርቴላ (My Ticket)</div>
             <div id="my-cards-container" class="space-y-2.5">
               <div class="text-xs text-slate-500 text-center py-6">No active card in this round.</div>
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- Floating Live Pool Pill in Active Game -->
+      <div class="fixed bottom-20 right-4 z-20 w-20 h-20 rounded-full bg-[#0f1a2e]/95 border border-sky-400/50 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col items-center justify-center text-center pointer-events-none">
+        <div class="text-[9px] font-black text-rose-400 flex items-center gap-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> LIVE
+        </div>
+        <div class="text-[9px] text-slate-400">ደራሽ</div>
+        <div id="ui-game-floating-pool" class="text-xs font-black text-sky-300 leading-tight">0.00</div>
+        <div class="text-[8px] text-slate-400">ETB</div>
       </div>
     </div>
 
@@ -593,6 +603,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

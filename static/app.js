@@ -20,6 +20,21 @@
   let autoDaub = true;
   let voiceOn = true;
   let manualMarked = new Set();
+  let lastSpokenBall = null;
+  const audioPlayer = new Audio();
+  audioPlayer.preload = "auto";
+
+  function unlockAudio() {
+    try {
+      audioPlayer.muted = true;
+      const p = audioPlayer.play();
+      if (p && p.catch) p.catch(() => {});
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+      audioPlayer.muted = false;
+    } catch (_) {}
+  }
+  document.addEventListener("pointerdown", unlockAudio, { once: true });
 
   const el = (id) => document.getElementById(id);
 
@@ -44,19 +59,27 @@
     setTimeout(() => box.classList.add("hidden"), 3500);
   }
 
-  function speakBall(letter, ball) {
-    if (!voiceOn || !("speechSynthesis" in window)) return;
+  function playAudioFile(src) {
+    if (!voiceOn) return;
     try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(`${letter} ${ball}`);
-      utter.rate = 1.05;
-      utter.lang = "en-US";
-      window.speechSynthesis.speak(utter);
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+      audioPlayer.src = src;
+      const p = audioPlayer.play();
+      if (p && p.catch) p.catch(() => {});
     } catch (_) {}
   }
 
-  function speakBingo(winnerName) {
+  function speakBall(letter, ball) {
+    if (!voiceOn || !letter || !ball) return;
+    if (lastSpokenBall === ball) return;
+    lastSpokenBall = ball;
+    playAudioFile(`/static/audio/${letter}${ball}.mp3`);
+  }
+
+  function speakBingo() {
     if (!voiceOn) return;
+    playAudioFile("/static/audio/game_stopped.mp3");
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
@@ -75,16 +98,6 @@
         });
       }
     } catch (_) {}
-    if ("speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(`Bingo! ${winnerName || ""}`);
-        utter.rate = 1.0;
-        utter.pitch = 1.1;
-        utter.lang = "en-US";
-        window.speechSynthesis.speak(utter);
-      } catch (_) {}
-    }
   }
 
   function authHeaders() {
@@ -358,7 +371,9 @@
       if (!roomState) return;
       roomState.status = "playing";
       roomState.drawn_balls = [];
+      lastSpokenBall = null;
       haptic("success");
+      playAudioFile("/static/audio/game_started.mp3");
       switchTab("game");
       renderAll();
     } else if (data.type === "ball_drawn") {
@@ -433,6 +448,7 @@
     const poolStr = Number(roomState.total_pool || 0).toFixed(2);
     el("ui-pool-amount").textContent = poolStr;
     el("ui-floating-pool").textContent = poolStr;
+    if (el("ui-game-floating-pool")) el("ui-game-floating-pool").textContent = poolStr;
     el("ui-cards-count").textContent = roomState.cards_count || 0;
     el("ui-my-cards-count").textContent = `${(roomState.my_cards || []).length} / 4`;
 
@@ -468,10 +484,10 @@
       const isClaimed = claimedSet.has(i);
 
       if (isMine) {
-        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow";
+        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_10px_rgba(16,185,129,0.5)] cursor-default";
         btn.disabled = true;
       } else if (isClaimed) {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#1a2235] border border-slate-700 text-slate-300 cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#161f33] border border-slate-800/40 text-slate-500 opacity-35 blur-[1px] pointer-events-none select-none cursor-not-allowed";
         btn.disabled = true;
       } else {
         btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#101829] hover:bg-emerald-600/80 border border-slate-800/80 text-slate-400 hover:text-white transition";
