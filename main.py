@@ -125,6 +125,9 @@ async def lifespan(app: FastAPI):
         print("[Bot] Starting aiogram polling in shared asyncio loop...")
         try:
             await bot.set_my_name("ጀበና ቢንጎ | Jebena Bingo")
+            await bot.set_my_short_description(
+                "በጀበና ቢንጎ ይጫወቱ፣ ይዝናኑ፣ ያሸንፉ! 20 ETB ነፃ የምዝገባ ቦነስ!"
+            )
             await bot.set_my_commands(
                 [
                     BotCommand(command="start", description="🚀 ጀምር | Start / Register"),

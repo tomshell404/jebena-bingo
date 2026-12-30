@@ -971,6 +971,19 @@
     el("modal-info").classList.remove("hidden");
   };
 
+  // Telegram Add to Home Screen (Bot API 8.0+)
+  if (tg && typeof tg.addToHomeScreen === "function") {
+    const hsBtn = el("btn-add-homescreen");
+    if (hsBtn) {
+      hsBtn.classList.remove("hidden");
+      hsBtn.onclick = () => {
+        try {
+          tg.addToHomeScreen();
+        } catch (_) {}
+      };
+    }
+  }
+
   loadUser().then((u) => {
     if (u) connectRoom(10);
   });
