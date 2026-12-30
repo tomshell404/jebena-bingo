@@ -3,182 +3,174 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
   <title>ጀበና ቢንጎ | Jebena Bingo</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700;800;900&family=Inter:wght@400;600;700;800;900&display=swap');
-    body {
-      font-family: 'Inter', 'Noto Sans Ethiopic', sans-serif;
-      background-color: #0b111e;
-      color: #f8fafc;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .bingo-cell { transition: transform 0.1s ease, background-color 0.18s ease; }
-    .bingo-cell:active { transform: scale(0.93); }
-    @keyframes popIn {
-      0% { transform: scale(0.75); opacity: 0; }
-      70% { transform: scale(1.05); opacity: 1; }
-      100% { transform: scale(1); }
-    }
-    .animate-pop { animation: popIn 0.28s ease-out; }
-    @keyframes slideUpTray {
-      0% { transform: translate(-50%, 100%); opacity: 0; }
-      100% { transform: translate(-50%, 0); opacity: 1; }
-    }
-    .animate-tray { animation: slideUpTray 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
-    .glow-ball {
-      box-shadow: 0 0 22px rgba(34, 197, 94, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.35);
-    }
-    .glow-text {
-      text-shadow: 0 0 20px rgba(255, 255, 255, 0.65);
-    }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700;800;900&family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/theme.css?v=15" />
 </head>
-<body class="min-h-screen pb-24 select-none bg-[#0b111e] text-slate-100">
+<body class="min-h-screen pb-24 select-none">
   <!-- Top Player & Wallet Bar -->
-  <header class="sticky top-0 z-30 bg-[#0b111e]/95 backdrop-blur border-b border-slate-800/80 px-3 py-2">
+  <header class="jb-header sticky top-0 z-30 backdrop-blur px-3 py-2">
     <div class="max-w-md mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div id="ui-avatar" class="w-9 h-9 rounded-full bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 font-black text-sm shrink-0">
+        <div id="ui-avatar" class="w-9 h-9 rounded-full jb-pill-info flex items-center justify-center font-black text-sm shrink-0">
           👤
         </div>
         <div class="truncate">
-          <div id="ui-player-name" class="text-xs font-extrabold text-white truncate">Loading...</div>
-          <div id="ui-player-phone" class="text-[10px] text-slate-400 font-mono">---</div>
+          <div id="ui-player-name" class="text-xs font-extrabold jb-text truncate">Loading...</div>
+          <div id="ui-player-phone" class="text-[10px] jb-text-muted font-mono tabular-nums">---</div>
         </div>
       </div>
 
-      <div class="flex flex-col gap-1 items-end shrink-0">
-        <div class="flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-slate-900 border border-emerald-500/40 text-[10px]">
-          <span class="text-emerald-400 font-extrabold tracking-wide">PLAY WALLET</span>
-          <span id="ui-bonus-bal" class="font-black text-white">0.00</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-col gap-1 items-end">
+          <div class="jb-pill-play flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] tabular-nums">
+            <span class="jb-pill-play-lbl font-extrabold tracking-wide">PLAY</span>
+            <span id="ui-bonus-bal" class="font-black">0.00</span>
+          </div>
+          <div class="jb-pill-main flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] tabular-nums">
+            <span class="jb-pill-main-lbl font-extrabold tracking-wide">MAIN</span>
+            <span id="ui-main-bal" class="font-black">0.00</span>
+          </div>
         </div>
-        <div class="flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-slate-900 border border-amber-500/40 text-[10px]">
-          <span class="text-amber-400 font-extrabold tracking-wide">MAIN WALLET</span>
-          <span id="ui-main-bal" class="font-black text-white">0.00</span>
-        </div>
+        <button type="button" data-theme-toggle class="jb-btn-secondary w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0" aria-label="Toggle color theme">
+          <span class="jb-icon-sun" aria-hidden="true">☀️</span>
+          <span class="jb-icon-moon" aria-hidden="true">🌙</span>
+        </button>
       </div>
     </div>
   </header>
 
   <main class="max-w-md mx-auto px-3 pt-2.5 space-y-3">
     <!-- Test Mode Banner -->
-    <div id="test-mode-banner" class="hidden bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[11px] px-3 py-1.5 rounded-xl">
+    <div id="test-mode-banner" class="hidden jb-alert-warning text-[11px] px-3 py-1.5 rounded-xl">
       🧪 <b>TEST_MODE</b> active. Open <code>?test_user=2</code> in another tab to test multiplayer.
     </div>
 
     <!-- Unregistered Gate -->
-    <div id="unregistered-notice" class="hidden bg-rose-500/15 border border-rose-500/40 rounded-2xl p-4 text-center space-y-2">
+    <div id="unregistered-notice" class="hidden jb-alert-error rounded-2xl p-4 text-center space-y-2">
       <div class="text-2xl">📱</div>
-      <div class="text-sm font-bold text-rose-200">Share contact in bot first.</div>
-      <div class="text-xs text-slate-300">እባክዎ መጀመሪያ በቦቱ <code>/start</code> ብለው ስልክ ቁጥርዎን ያጋሩ።</div>
-      <button id="btn-close-webapp" class="mt-2 px-4 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">OK</button>
+      <div class="text-sm font-bold">Share contact in bot first.</div>
+      <div class="text-xs jb-text-secondary">እባክዎ መጀመሪያ በቦቱ <code>/start</code> ብለው ስልክ ቁጥርዎን ያጋሩ።</div>
+      <button id="btn-close-webapp" class="mt-2 px-4 py-1.5 rounded-xl jb-btn-danger text-xs">OK</button>
     </div>
 
     <!-- Toast -->
-    <div id="toast-box" class="hidden text-xs font-semibold px-3 py-2 rounded-xl border"></div>
+    <div id="toast-box" role="status" aria-live="polite" class="hidden text-xs font-semibold px-3 py-2 rounded-xl"></div>
 
     <!-- TAB: HOME / LOBBY -->
     <div id="view-home" class="space-y-3">
       <!-- Brand + Language Switch -->
       <div class="flex items-center justify-between pt-1">
         <div>
-          <h1 class="text-lg font-black bg-gradient-to-r from-emerald-400 via-lime-300 to-amber-300 bg-clip-text text-transparent leading-tight">
+          <h1 class="text-lg font-black jb-brand-title leading-tight">
             ጀበና ቢንጎ
           </h1>
-          <div class="text-[10px] tracking-[0.22em] text-slate-400 font-bold">JEBENA BINGO</div>
+          <div class="text-[10px] tracking-[0.22em] jb-text-muted font-bold">JEBENA BINGO</div>
         </div>
 
-        <div class="inline-flex rounded-lg bg-slate-900 border border-slate-700 p-0.5 text-[11px] font-extrabold">
-          <button id="btn-lang-am" class="px-2.5 py-1 rounded-md bg-white text-slate-950 transition">AM</button>
-          <button id="btn-lang-en" class="px-2.5 py-1 rounded-md text-slate-400 transition">EN</button>
+        <div class="jb-segmented inline-flex rounded-lg p-0.5 text-[11px] font-extrabold">
+          <button id="btn-lang-am" data-active="true" class="jb-segmented-btn px-2.5 py-1 rounded-md">AM</button>
+          <button id="btn-lang-en" data-active="false" class="jb-segmented-btn px-2.5 py-1 rounded-md">EN</button>
         </div>
       </div>
 
       <!-- 3-Card KPI Header -->
       <div class="grid grid-cols-3 gap-2">
-        <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 text-center">
-          <div id="lbl-kpi-timer" class="text-[10px] text-slate-400 font-semibold">ጨዋታው ሊጀምር ነው</div>
-          <div id="ui-countdown-val" class="text-lg font-black text-white mt-0.5 font-mono">00:30</div>
+        <div class="jb-card-accent rounded-2xl p-2.5 text-center">
+          <div id="lbl-kpi-timer" class="text-[10px] jb-text-muted font-semibold">ጨዋታው ሊጀምር ነው</div>
+          <div id="ui-countdown-val" class="text-lg font-black jb-text mt-0.5 font-mono tabular-nums">00:30</div>
         </div>
-        <div class="bg-[#11192c] border border-sky-500/40 rounded-2xl p-2.5 text-center shadow-[0_0_15px_rgba(14,165,233,0.12)]">
-          <div id="lbl-kpi-pool" class="text-[10px] text-sky-400 font-bold">ደራሽ</div>
-          <div id="ui-pool-amount" class="text-lg font-black text-sky-300 mt-0.5">0.00</div>
-          <div class="text-[9px] text-slate-400">ETB</div>
+        <div class="jb-card-info rounded-2xl p-2.5 text-center">
+          <div id="lbl-kpi-pool" class="text-[10px] jb-text-info font-bold">ደራሽ</div>
+          <div id="ui-pool-amount" class="text-lg font-black jb-text-info mt-0.5 tabular-nums">0.00</div>
+          <div class="text-[9px] jb-text-muted font-semibold">ETB</div>
         </div>
-        <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 text-center">
-          <div id="lbl-kpi-status" class="text-[10px] text-slate-400 font-semibold">ሁኔታ</div>
-          <div id="ui-room-status" class="text-xs font-extrabold text-amber-300 mt-1.5">⏳ Waiting</div>
+        <div class="jb-card rounded-2xl p-2.5 text-center">
+          <div id="lbl-kpi-status" class="text-[10px] jb-text-muted font-semibold">ሁኔታ</div>
+          <div id="ui-room-status" class="text-xs font-extrabold jb-text-gold mt-1.5">⏳ Waiting</div>
         </div>
       </div>
 
       <!-- Lobby 1-700 Card Selection -->
       <section id="lobby-section" class="relative space-y-2 pb-44">
         <div class="flex items-center justify-between text-xs">
-          <div class="font-extrabold text-white">
+          <div class="font-extrabold jb-text">
             <span id="lbl-pick-card">ካርቴላ ይምረጡ</span> (<span id="ui-stake-label">10</span> <span id="lbl-birr">ብር</span>)
           </div>
           <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded-full bg-[#11192c] border border-sky-500/40 text-[10px] text-sky-300 font-bold">
+            <span class="jb-pill-info px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums">
               <span id="lbl-taken">የተያዙ</span>: <span id="ui-cards-count">0</span>
             </span>
-            <span class="text-[11px] font-bold text-emerald-400"><span id="ui-my-cards-count">0 / 4</span></span>
+            <span class="text-[11px] font-black jb-text-accent tabular-nums"><span id="ui-my-cards-count">0 / 4</span></span>
           </div>
         </div>
 
         <div id="card-grid-700" class="grid grid-cols-10 gap-1"></div>
 
         <!-- Bottom-Up Selected Cards Rollup Tray -->
-        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-20 bg-[#0d1526]/95 backdrop-blur-md border border-emerald-500/40 rounded-t-2xl p-2.5 shadow-[0_-8px_30px_rgba(0,0,0,0.65)] animate-tray">
+        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-20 jb-tray backdrop-blur-md rounded-t-2xl p-2.5 animate-tray">
           <div class="flex items-center justify-between text-xs mb-2">
-            <span class="font-bold text-slate-200">የመረጧቸው ካርቴላዎች: <b id="tray-cards-count" class="text-emerald-400">0</b></span>
-            <span id="tray-total-stake" class="font-black text-emerald-400">0 ETB</span>
+            <span class="font-bold jb-text-secondary">የመረጧቸው ካርቴላዎች: <b id="tray-cards-count" class="jb-text-accent">0</b></span>
+            <span id="tray-total-stake" class="font-black jb-text-accent tabular-nums">0 ETB</span>
           </div>
           <div id="lobby-selected-cards" class="flex gap-2 overflow-x-auto pb-1"></div>
         </div>
 
         <!-- Floating Live Pool Pill -->
-        <div id="lobby-floating-live" class="fixed bottom-20 right-4 z-30 w-20 h-20 rounded-full bg-[#0f1a2e]/95 border border-sky-400/50 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col items-center justify-center text-center pointer-events-none transition-all duration-200">
-          <div class="text-[9px] font-black text-rose-400 flex items-center gap-1">
+        <div id="lobby-floating-live" class="fixed bottom-20 right-4 z-30 w-20 h-20 rounded-full jb-live-pill flex flex-col items-center justify-center text-center pointer-events-none transition-all duration-200">
+          <div class="text-[9px] font-black jb-text-danger flex items-center gap-1">
             <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> LIVE
           </div>
-          <div class="text-[9px] text-slate-400" id="lbl-live-pool">ደራሽ</div>
-          <div id="ui-floating-pool" class="text-xs font-black text-sky-300 leading-tight">0.00</div>
-          <div class="text-[8px] text-slate-400">ETB</div>
+          <div class="text-[9px] jb-text-muted" id="lbl-live-pool">ደራሽ</div>
+          <div id="ui-floating-pool" class="text-xs font-black jb-text-info leading-tight tabular-nums">0.00</div>
+          <div class="text-[8px] jb-text-muted font-semibold">ETB</div>
         </div>
       </section>
+
       <!-- Live Game Arena (shown automatically inside Home when status === 'playing') -->
       <section id="home-live-arena" class="hidden space-y-2.5">
         <!-- 4-Card Top Game Stats -->
         <div class="grid grid-cols-4 gap-1.5">
-          <div class="bg-[#11192c] border border-slate-800 rounded-xl p-2 text-center">
-            <div class="text-[9px] text-slate-400">#ዙር (Round)</div>
-            <div id="ui-g-round" class="text-xs font-black text-white mt-0.5">#1</div>
+          <div class="jb-card rounded-xl p-2 text-center">
+            <div class="text-[9px] jb-text-muted">#ዙር (Round)</div>
+            <div id="ui-g-round" class="text-xs font-black jb-text mt-0.5 tabular-nums">#1</div>
           </div>
-          <div class="bg-[#11192c] border border-slate-800 rounded-xl p-2 text-center">
-            <div class="text-[9px] text-slate-400">መወራረጃ</div>
-            <div id="ui-g-stake" class="text-xs font-black text-white mt-0.5">10.00</div>
+          <div class="jb-card rounded-xl p-2 text-center">
+            <div class="text-[9px] jb-text-muted">መወራረጃ</div>
+            <div id="ui-g-stake" class="text-xs font-black jb-text mt-0.5 tabular-nums">10.00</div>
           </div>
-          <div class="bg-[#11192c] border border-sky-500/40 rounded-xl p-2 text-center">
-            <div class="text-[9px] text-sky-400 font-bold">ሽልማት (Prize)</div>
-            <div id="ui-g-prize" class="text-xs font-black text-sky-300 mt-0.5">0.00</div>
+          <div class="jb-card-info rounded-xl p-2 text-center">
+            <div class="text-[9px] jb-text-info font-bold">ሽልማት (Prize)</div>
+            <div id="ui-g-prize" class="text-xs font-black jb-text-info mt-0.5 tabular-nums">0.00</div>
           </div>
-          <div class="bg-[#11192c] border border-slate-800 rounded-xl p-2 text-center">
-            <div class="text-[9px] text-slate-400">እጣ (Balls)</div>
-            <div id="ui-g-balls" class="text-xs font-black text-white mt-0.5">0/75</div>
+          <div class="jb-card rounded-xl p-2 text-center">
+            <div class="text-[9px] jb-text-muted">እጣ (Balls)</div>
+            <div id="ui-g-balls" class="text-xs font-black jb-text mt-0.5 tabular-nums">0/75</div>
           </div>
         </div>
 
         <!-- Recent Balls Strip -->
-        <div class="bg-[#11192c] border border-slate-800 rounded-2xl px-3 py-2 flex items-center gap-1.5 overflow-x-auto min-h-[48px]">
+        <div class="jb-card rounded-2xl px-3 py-2 flex items-center gap-1.5 overflow-x-auto min-h-[48px]">
           <div id="recent-balls-strip" class="flex items-center gap-1.5"></div>
         </div>
 
         <!-- 2-Column Master Board + Current Ball & My Ticket -->
         <div class="grid grid-cols-12 gap-2 items-start">
           <!-- Left: 75-Ball Master Board (5 cols) -->
-          <div class="col-span-5 bg-[#11192c] border border-slate-800 rounded-xl p-1.5">
+          <div class="col-span-5 jb-card rounded-xl p-1.5">
             <div class="grid grid-cols-5 gap-0.5 text-center text-[10px] font-black mb-1">
               <div class="bg-sky-600 text-white rounded py-0.5">B</div>
               <div class="bg-indigo-600 text-white rounded py-0.5">I</div>
@@ -191,25 +183,25 @@
 
           <!-- Right: Current Ball + Controls + My Ticket (7 cols) -->
           <div class="col-span-7 space-y-2">
-            <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between">
+            <div class="jb-card rounded-2xl p-2.5 flex items-center justify-between">
               <div class="w-3"></div>
               <div id="current-ball-circle" class="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 border-4 border-white/90 glow-ball flex items-center justify-center">
-                <span id="current-ball-label" class="text-sm font-black text-slate-950">--</span>
+                <span id="current-ball-label" class="text-sm font-black text-slate-950 tabular-nums">--</span>
               </div>
               <div class="flex flex-col gap-1.5">
-                <button id="btn-voice-mode" title="Voice" class="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs">
+                <button id="btn-voice-mode" title="Voice" class="jb-btn-secondary w-8 h-8 rounded-full flex items-center justify-center text-xs">
                   🔊
                 </button>
-                <button id="btn-daub-mode" title="Auto-Daub" class="w-8 h-8 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center text-[10px] font-black">
+                <button id="btn-daub-mode" title="Auto-Daub" class="jb-pill-play w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black">
                   AUTO
                 </button>
               </div>
             </div>
 
-            <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 space-y-2 min-h-[240px]">
-              <div class="text-[11px] font-extrabold text-emerald-400" id="lbl-my-ticket">የእኔ ካርቴላ (My Ticket)</div>
+            <div class="jb-card rounded-2xl p-2.5 space-y-2 min-h-[240px]">
+              <div class="text-[11px] font-extrabold jb-text-accent" id="lbl-my-ticket">የእኔ ካርቴላ (My Ticket)</div>
               <div id="my-cards-container" class="space-y-2.5">
-                <div class="text-xs text-slate-500 text-center py-6">No active card in this round.</div>
+                <div class="text-xs jb-text-muted text-center py-6">No active card in this round.</div>
               </div>
             </div>
           </div>
@@ -220,32 +212,32 @@
     <!-- TAB: TICKET (Dedicated My Cartelas + Collapsible Master Board) -->
     <div id="view-ticket" class="hidden space-y-3">
       <div class="flex items-center justify-between">
-        <div class="text-base font-black text-emerald-400">የእኔ ካርቴላዎች</div>
+        <div class="text-base font-black jb-text-accent">የእኔ ካርቴላዎች</div>
         <div class="text-right space-y-0.5">
-          <div class="text-[11px] font-bold text-slate-300">BALLS: <span id="t-balls">0/75</span></div>
-          <div class="px-2.5 py-0.5 rounded-lg bg-[#11192c] border border-sky-500/40 text-[11px] font-black text-sky-300">
+          <div class="text-[11px] font-bold jb-text-secondary tabular-nums">BALLS: <span id="t-balls">0/75</span></div>
+          <div class="jb-pill-info px-2.5 py-0.5 rounded-lg text-[11px] font-black tabular-nums">
             PRIZE: <span id="t-prize">0.00</span> ETB
           </div>
         </div>
       </div>
 
       <!-- Current Ball + Recent Strip -->
-      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-2.5 flex items-center gap-2.5 overflow-x-auto">
-        <div class="w-11 h-11 rounded-full bg-[#0b111e] border-2 border-emerald-400 glow-ball flex items-center justify-center shrink-0">
-          <span id="t-current-ball" class="text-xs font-black text-white">--</span>
+      <div class="jb-card rounded-2xl p-2.5 flex items-center gap-2.5 overflow-x-auto">
+        <div class="w-11 h-11 rounded-full jb-card-accent glow-ball flex items-center justify-center shrink-0">
+          <span id="t-current-ball" class="text-xs font-black jb-text tabular-nums">--</span>
         </div>
         <div id="t-recent-strip" class="flex items-center gap-1.5"></div>
       </div>
 
       <!-- Collapsible Master Board Toggle -->
       <div class="text-center">
-        <button id="btn-toggle-ticket-board" class="px-4 py-2 rounded-xl bg-[#11192c] border border-emerald-500/40 text-xs font-bold text-slate-200 inline-flex items-center gap-2">
+        <button id="btn-toggle-ticket-board" class="jb-card-accent px-4 py-2 rounded-xl text-xs font-bold jb-text inline-flex items-center gap-2">
           <span>👁️ ሙሉ ቦርድ እይ (Master Board)</span>
           <span id="t-board-arrow">▼</span>
         </button>
       </div>
 
-      <div id="t-master-board-wrap" class="hidden bg-[#11192c] border border-slate-800 rounded-2xl p-2.5">
+      <div id="t-master-board-wrap" class="hidden jb-card rounded-2xl p-2.5">
         <div class="grid grid-cols-5 gap-1 text-center text-[11px] font-black mb-1.5">
           <div class="bg-sky-600 text-white rounded py-0.5">B</div>
           <div class="bg-indigo-600 text-white rounded py-0.5">I</div>
@@ -256,8 +248,8 @@
         <div id="t-master-board-75" class="grid grid-cols-5 gap-1 text-center text-[11px] font-bold"></div>
       </div>
 
-      <div class="text-center text-xs text-slate-400 font-bold">
-        የገዙት ካርቴላ ብዛት: <span id="t-cards-count" class="text-white">0</span>
+      <div class="text-center text-xs jb-text-muted font-bold">
+        የገዙት ካርቴላ ብዛት: <span id="t-cards-count" class="jb-text">0</span>
       </div>
 
       <div id="t-my-cards-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
@@ -265,36 +257,36 @@
 
     <!-- TAB: WALLET -->
     <div id="view-wallet" class="hidden space-y-3">
-      <div class="text-sm font-black text-white">💰 የእኔ ሂሳብ (Wallet)</div>
+      <div class="text-sm font-black jb-text">💰 የእኔ ሂሳብ (Wallet)</div>
       <div class="grid grid-cols-2 gap-2.5">
-        <div class="bg-[#11192c] border border-amber-500/40 rounded-2xl p-3">
-          <div class="text-[10px] text-amber-400 font-bold">ዋና ሂሳብ (MAIN)</div>
-          <div id="w-main" class="text-xl font-black text-white mt-1">0.00 ETB</div>
+        <div class="jb-card-gold rounded-2xl p-3">
+          <div class="text-[10px] jb-text-gold font-bold">ዋና ሂሳብ (MAIN)</div>
+          <div id="w-main" class="text-xl font-black jb-text mt-1 tabular-nums">0.00 ETB</div>
         </div>
-        <div class="bg-[#11192c] border border-emerald-500/40 rounded-2xl p-3">
-          <div class="text-[10px] text-emerald-400 font-bold">መጫወቻ ሂሳብ (PLAY)</div>
-          <div id="w-bonus" class="text-xl font-black text-white mt-1">0.00 ETB</div>
+        <div class="jb-card-accent rounded-2xl p-3">
+          <div class="text-[10px] jb-text-accent font-bold">መጫወቻ ሂሳብ (PLAY)</div>
+          <div id="w-bonus" class="text-xl font-black jb-text mt-1 tabular-nums">0.00 ETB</div>
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2.5">
-        <button id="btn-open-deposit" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow">
+        <button id="btn-open-deposit" class="jb-btn-primary py-2.5 rounded-xl text-xs shadow">
           ➕ Deposit (ገቢ)
         </button>
-        <button id="btn-open-withdraw" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow">
+        <button id="btn-open-withdraw" class="jb-btn-gold py-2.5 rounded-xl text-xs shadow">
           💸 Withdraw (ወጪ)
         </button>
       </div>
 
-      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-3">
-        <h3 class="text-xs font-extrabold text-slate-300 mb-2">የሂሳብ ዝውውር ታሪክ (History)</h3>
-        <div id="wallet-tx-list" class="space-y-1.5 text-xs text-slate-400">Loading...</div>
+      <div class="jb-card rounded-2xl p-3">
+        <h3 class="text-xs font-extrabold jb-text-secondary mb-2">የሂሳብ ዝውውር ታሪክ (History)</h3>
+        <div id="wallet-tx-list" class="space-y-1.5 text-xs jb-text-muted">Loading...</div>
       </div>
     </div>
 
     <!-- TAB: RANK / LEADERBOARD -->
     <div id="view-rank" class="hidden space-y-4 pb-6">
-      <h3 class="text-sm font-black text-amber-400 text-center pt-1">🏆 አሸናፊዎች (TOP 10 RANK)</h3>
+      <h3 class="text-sm font-black jb-text-gold text-center pt-1">🏆 አሸናፊዎች (TOP 10 RANK)</h3>
 
       <!-- Top 3 Podium -->
       <div id="rank-podium" class="grid grid-cols-3 gap-2 items-end pt-5"></div>
@@ -303,145 +295,160 @@
       <div id="rank-list" class="space-y-2 text-xs">Loading...</div>
 
       <!-- Sticky My Rank Bar -->
-      <div id="rank-my-bar" class="bg-[#11192c] border border-amber-500/40 rounded-2xl px-4 py-3 flex justify-between items-center text-xs shadow-lg">
-        <span class="text-amber-300 font-extrabold">የእርስዎ ደረጃ: <b id="rank-my-pos" class="text-white">—</b></span>
-        <span id="rank-my-cards" class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-black">0 ካርዶች</span>
+      <div id="rank-my-bar" class="jb-card-gold rounded-2xl px-4 py-3 flex justify-between items-center text-xs">
+        <span class="jb-text-gold font-extrabold">የእርስዎ ደረጃ: <b id="rank-my-pos" class="jb-text">—</b></span>
+        <span id="rank-my-cards" class="jb-pill-play px-3 py-1 rounded-full font-black tabular-nums">0 ካርዶች</span>
       </div>
     </div>
 
     <!-- TAB: PROFILE -->
     <div id="view-profile" class="hidden space-y-3">
       <div class="flex items-center justify-between">
-        <div class="text-sm font-black text-white">👤 የእኔ ፕሮፋይል</div>
-        <div class="inline-flex rounded-lg bg-[#11192c] border border-slate-800 p-0.5 text-[11px] font-bold">
-          <button id="btn-prof-account" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white">Account</button>
-          <button id="btn-prof-history" class="px-2.5 py-1 rounded-md text-slate-400">Game History</button>
+        <div class="text-sm font-black jb-text">👤 የእኔ ፕሮፋይል</div>
+        <div class="jb-segmented inline-flex rounded-lg p-0.5 text-[11px] font-bold">
+          <button id="btn-prof-account" data-active="true" class="jb-segmented-btn jb-segmented-btn-accent px-2.5 py-1 rounded-md">Account</button>
+          <button id="btn-prof-history" data-active="false" class="jb-segmented-btn jb-segmented-btn-accent px-2.5 py-1 rounded-md">Game History</button>
         </div>
       </div>
 
       <!-- Profile Sub-tab: Account -->
       <div id="prof-tab-account" class="space-y-3">
-        <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3">
+        <div class="jb-card rounded-2xl p-3.5 flex items-center gap-3">
           <div id="p-avatar-letter" class="w-12 h-12 rounded-full bg-gradient-to-br from-emerald-500 to-amber-400 text-slate-950 font-black text-xl flex items-center justify-center shrink-0">
             P
           </div>
           <div class="min-w-0">
-            <div class="text-sm font-black text-white truncate" id="p-name">Player</div>
-            <div class="text-xs text-slate-300 font-mono" id="p-phone">-</div>
-            <div class="text-[10px] text-slate-500 font-mono">ID: #<span id="p-tgid">-</span></div>
+            <div class="text-sm font-black jb-text truncate" id="p-name">Player</div>
+            <div class="text-xs jb-text-secondary font-mono" id="p-phone">-</div>
+            <div class="text-[10px] jb-text-muted font-mono">ID: #<span id="p-tgid">-</span></div>
+          </div>
+        </div>
+
+        <!-- Appearance / Theme Switch (3-State) -->
+        <div class="jb-card rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="text-xs font-extrabold jb-text">🎨 ገጽታ (Theme)</div>
+          <div class="jb-segmented inline-flex rounded-lg p-0.5 text-[10px] font-bold" role="group" aria-label="Color theme">
+            <button type="button" data-theme-choice="system" data-active="true" class="jb-segmented-btn px-2 py-1 rounded-md">
+              <span data-theme-system-hint>System</span>
+            </button>
+            <button type="button" data-theme-choice="light" data-active="false" class="jb-segmented-btn px-2 py-1 rounded-md">☀️ Light</button>
+            <button type="button" data-theme-choice="dark" data-active="false" class="jb-segmented-btn px-2 py-1 rounded-md">🌙 Dark</button>
           </div>
         </div>
 
         <!-- Referral Share Card -->
-        <div class="bg-[#11192c] border border-emerald-500/30 rounded-2xl p-3 space-y-2">
-          <div class="text-xs font-extrabold text-emerald-400">🤖 የራስዎ መጋበዣ ሊንክ (Share)</div>
+        <div class="jb-card-accent rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-extrabold jb-text-accent">🤖 የራስዎ መጋበዣ ሊንክ (Share)</div>
           <div class="flex items-center gap-2">
-            <input id="p-share-link" type="text" readonly class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0b111e] border border-slate-800 text-[11px] text-slate-300 font-mono" />
-            <button id="btn-copy-share" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">Copy</button>
+            <input id="p-share-link" type="text" readonly class="jb-input flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-mono" />
+            <button id="btn-copy-share" class="jb-btn-primary px-3 py-1.5 rounded-lg text-xs shrink-0">Copy</button>
           </div>
         </div>
 
         <!-- 1-Week Stats -->
         <div class="grid grid-cols-2 gap-2.5">
-          <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-3">
-            <div class="text-[10px] text-slate-400">ካርቴላ (1 Week)</div>
-            <div id="p-tickets-week" class="text-lg font-black text-white mt-0.5">0</div>
+          <div class="jb-card rounded-2xl p-3">
+            <div class="text-[10px] jb-text-muted">ካርቴላ (1 Week)</div>
+            <div id="p-tickets-week" class="text-lg font-black jb-text mt-0.5 tabular-nums">0</div>
           </div>
-          <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-3">
-            <div class="text-[10px] text-slate-400">ያሸነፉት (1 Week)</div>
-            <div id="p-won-week" class="text-lg font-black text-emerald-400 mt-0.5">0.00 ETB</div>
+          <div class="jb-card rounded-2xl p-3">
+            <div class="text-[10px] jb-text-muted">ያሸነፉት (1 Week)</div>
+            <div id="p-won-week" class="text-lg font-black jb-text-accent mt-0.5 tabular-nums">0.00 ETB</div>
           </div>
         </div>
 
         <!-- Profile Menu Actions -->
-        <div class="bg-[#11192c] border border-slate-800 rounded-2xl divide-y divide-slate-800/80 text-xs font-bold">
-          <button id="btn-open-promo" class="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-800/40 text-left">
-            <span>🎟️ ፕሮሞ ኮድ (Promo Code)</span><span class="text-slate-500">›</span>
+        <div class="jb-card jb-divider rounded-2xl overflow-hidden text-xs font-bold">
+          <button id="btn-open-promo" class="jb-row-hover w-full px-4 py-3 flex items-center justify-between text-left jb-text">
+            <span>🎟️ ፕሮሞ ኮድ (Promo Code)</span><span class="jb-text-muted">›</span>
           </button>
-          <button id="btn-open-chpass" class="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-800/40 text-left">
-            <span>🔐 የይለፍ ቃል ቀይር (Change Password)</span><span class="text-slate-500">›</span>
+          <button id="btn-open-chpass" class="jb-row-hover w-full px-4 py-3 flex items-center justify-between text-left jb-text">
+            <span>🔐 የይለፍ ቃል ቀይር (Change Password)</span><span class="jb-text-muted">›</span>
           </button>
-          <button id="btn-open-guide" class="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-800/40 text-left">
-            <span>📖 የጨዋታው መመሪያ እና ደንብ</span><span class="text-slate-500">›</span>
+          <button id="btn-open-guide" class="jb-row-hover w-full px-4 py-3 flex items-center justify-between text-left jb-text">
+            <span>📖 የጨዋታው መመሪያ እና ደንብ</span><span class="jb-text-muted">›</span>
           </button>
-          <button id="btn-open-support" class="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-800/40 text-left">
-            <span>📞 እርዳታ ያስፈልጎታል? (Support)</span><span class="text-slate-500">›</span>
+          <button id="btn-open-support" class="jb-row-hover w-full px-4 py-3 flex items-center justify-between text-left jb-text">
+            <span>📞 እርዳታ ያስፈልጎታል? (Support)</span><span class="jb-text-muted">›</span>
           </button>
-          <button id="btn-web-logout" class="hidden w-full px-4 py-3 flex items-center justify-between text-rose-400 hover:bg-rose-500/10 text-left">
+          <button id="btn-web-logout" class="hidden w-full px-4 py-3 flex items-center justify-between jb-text-danger hover:opacity-80 text-left">
             <span>🚪 ከሲስተም ውጣ (Logout)</span><span>›</span>
           </button>
         </div>
       </div>
 
       <!-- Profile Sub-tab: Game History -->
-      <div id="prof-tab-history" class="hidden bg-[#11192c] border border-slate-800 rounded-2xl p-3">
-        <div id="game-history-list" class="space-y-2 text-xs text-slate-400">Loading...</div>
+      <div id="prof-tab-history" class="hidden jb-card rounded-2xl p-3">
+        <div id="game-history-list" class="space-y-2 text-xs jb-text-muted">Loading...</div>
       </div>
     </div>
   </main>
 
   <!-- Fixed Bottom Navigation Bar -->
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0d1424]/95 backdrop-blur border-t border-slate-800 px-2 pt-1.5 pb-1">
+  <nav class="jb-nav fixed bottom-0 inset-x-0 z-30 backdrop-blur px-2 pt-1.5 pb-1">
     <div class="max-w-md mx-auto grid grid-cols-5 text-center text-[10px] font-bold">
-      <button data-tab="home" class="nav-tab flex flex-col items-center gap-0.5 text-amber-400">
+      <button data-tab="home" data-active="true" class="nav-tab jb-nav-tab flex flex-col items-center gap-0.5">
         <span class="text-base">🏠</span><span>Home</span>
       </button>
-      <button data-tab="ticket" class="nav-tab flex flex-col items-center gap-0.5 text-slate-400">
+      <button data-tab="ticket" data-active="false" class="nav-tab jb-nav-tab flex flex-col items-center gap-0.5">
         <span class="text-base">🎟️</span><span>Ticket</span>
       </button>
-      <button data-tab="wallet" class="nav-tab flex flex-col items-center gap-0.5 text-slate-400">
+      <button data-tab="wallet" data-active="false" class="nav-tab jb-nav-tab flex flex-col items-center gap-0.5">
         <span class="text-base">💰</span><span>Wallet</span>
       </button>
-      <button data-tab="rank" class="nav-tab flex flex-col items-center gap-0.5 text-slate-400">
+      <button data-tab="rank" data-active="false" class="nav-tab jb-nav-tab flex flex-col items-center gap-0.5">
         <span class="text-base">🏆</span><span>Rank</span>
       </button>
-      <button data-tab="profile" class="nav-tab flex flex-col items-center gap-0.5 text-slate-400">
+      <button data-tab="profile" data-active="false" class="nav-tab jb-nav-tab flex flex-col items-center gap-0.5">
         <span class="text-base">👤</span><span>Profile</span>
       </button>
     </div>
-    <div id="ui-bot-footer" class="text-center text-[10px] text-slate-500 mt-0.5">@jebena_bingo_bot</div>
+    <div id="ui-bot-footer" class="text-center text-[10px] jb-text-muted mt-0.5">@jebena_bingo_bot</div>
   </nav>
 
   <!-- Browser Auth Screen (Shown only outside Telegram when not logged in) -->
-  <div id="auth-screen" class="hidden fixed inset-0 z-50 bg-[#0b111e] flex items-center justify-center p-4 overflow-y-auto">
-    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
+  <div id="auth-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto" style="background-color: var(--jb-bg);">
+    <div class="jb-modal-panel w-full max-w-sm rounded-3xl p-6 space-y-4 relative">
+      <button type="button" data-theme-toggle class="jb-btn-secondary absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-xs" aria-label="Toggle color theme">
+        <span class="jb-icon-sun" aria-hidden="true">☀️</span>
+        <span class="jb-icon-moon" aria-hidden="true">🌙</span>
+      </button>
+
       <div class="text-center space-y-1">
-        <h2 class="text-3xl font-black bg-gradient-to-r from-emerald-400 via-lime-300 to-amber-300 bg-clip-text text-transparent">
-          ጀበና ቢንጎ
-        </h2>
-        <div class="text-[11px] tracking-[0.28em] text-slate-400 font-bold">JEBENA BINGO</div>
-        <p id="auth-subtitle" class="text-xs text-amber-300 font-semibold pt-1">
+        <h2 class="text-3xl font-black jb-brand-title">ጀበና ቢንጎ</h2>
+        <div class="text-[11px] tracking-[0.28em] jb-text-muted font-bold">JEBENA BINGO</div>
+        <p id="auth-subtitle" class="text-xs jb-text-gold font-semibold pt-1">
           ይመዝገቡ (20 ETB ነፃ ቦነስ ያግኙ)
         </p>
       </div>
 
-      <div id="auth-error" class="hidden bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs px-3 py-2 rounded-xl text-center"></div>
+      <div id="auth-error" class="hidden jb-alert-error text-xs px-3 py-2 rounded-xl text-center"></div>
 
       <!-- Register Form -->
       <form id="form-register" class="space-y-3 text-xs">
-        <input id="reg-name" type="text" required placeholder="ሙሉ ስም (Full Name)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
-        <input id="reg-phone" type="tel" required placeholder="ስልክ ቁጥር (09... ወይም 07...)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <input id="reg-name" type="text" required placeholder="ሙሉ ስም (Full Name)" class="jb-input w-full px-3.5 py-2.5 rounded-xl" />
+        <input id="reg-phone" type="tel" required placeholder="ስልክ ቁጥር (09... ወይም 07...)" class="jb-input w-full px-3.5 py-2.5 rounded-xl" />
         <div class="relative">
-          <input id="reg-pass" type="password" required minlength="4" placeholder="የይለፍ ቃል (ቢያንስ 4 ፊደል/ቁጥር)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 pr-10" />
-          <button type="button" id="toggle-reg-pass" class="absolute right-3 top-2.5 text-slate-400 hover:text-white">👁️</button>
+          <input id="reg-pass" type="password" required minlength="4" placeholder="የይለፍ ቃል (ቢያንስ 4 ፊደል/ቁጥር)" class="jb-input w-full px-3.5 py-2.5 rounded-xl pr-10" />
+          <button type="button" id="toggle-reg-pass" class="absolute right-3 top-2.5 jb-text-muted hover:opacity-80" aria-label="Show password">👁️</button>
         </div>
-        <input id="reg-ref" type="text" placeholder="የጋበዘዎት ሰው ኮድ (ካለዎት)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-emerald-500/30 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+        <input id="reg-ref" type="text" placeholder="የጋበዘዎት ሰው ኮድ (ካለዎት)" class="jb-input w-full px-3.5 py-2.5 rounded-xl" />
 
-        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-          <input id="reg-age" type="checkbox" checked required class="accent-emerald-500 rounded" />
+        <label class="flex items-center gap-2 text-[11px] jb-text-secondary cursor-pointer">
+          <input id="reg-age" type="checkbox" checked required />
           <span>እድሜዬ 21+ መሆኑን አረጋግጣለሁ</span>
         </label>
-        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-          <input id="reg-terms" type="checkbox" checked required class="accent-emerald-500 rounded" />
+        <label class="flex items-center gap-2 text-[11px] jb-text-secondary cursor-pointer">
+          <input id="reg-terms" type="checkbox" checked required />
           <span>በውልና ደንቦች እስማማለሁ</span>
         </label>
 
-        <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-black text-xs shadow-lg transition">
+        <button type="submit" class="jb-btn-primary w-full py-3 rounded-xl text-xs shadow-lg">
           ወደ ጌም ግባ (REGISTER)
         </button>
 
         <div class="text-center pt-1">
-          <button type="button" id="btn-show-login" class="text-emerald-400 hover:underline font-bold">
+          <button type="button" id="btn-show-login" class="jb-text-accent hover:underline font-bold">
             አካውንት አለዎት? ይግቡ (Login)
           </button>
         </div>
@@ -449,15 +456,15 @@
 
       <!-- Login Form -->
       <form id="form-login" class="hidden space-y-3 text-xs">
-        <input id="login-phone" type="tel" required placeholder="ስልክ ቁጥር (09... ወይም 07...)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
-        <input id="login-pass" type="password" required placeholder="የይለፍ ቃል (Password)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <input id="login-phone" type="tel" required placeholder="ስልክ ቁጥር (09... ወይም 07...)" class="jb-input w-full px-3.5 py-2.5 rounded-xl" />
+        <input id="login-pass" type="password" required placeholder="የይለፍ ቃል (Password)" class="jb-input w-full px-3.5 py-2.5 rounded-xl" />
 
-        <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg transition">
+        <button type="submit" class="jb-btn-gold w-full py-3 rounded-xl text-xs shadow-lg">
           ግባ (LOGIN)
         </button>
 
         <div class="text-center pt-1">
-          <button type="button" id="btn-show-register" class="text-emerald-400 hover:underline font-bold">
+          <button type="button" id="btn-show-register" class="jb-text-accent hover:underline font-bold">
             አካውንት የለዎትም? ይመዝገቡ (Register)
           </button>
         </div>
@@ -466,160 +473,160 @@
   </div>
 
   <!-- Deposit Modal -->
-  <div id="modal-deposit" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
+  <div id="modal-deposit" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
       <div class="flex justify-between items-center">
-        <h3 class="text-sm font-black text-emerald-400">➕ ገቢ ያድርጉ (Deposit)</h3>
-        <button onclick="document.getElementById('modal-deposit').classList.add('hidden')" class="text-slate-400 hover:text-white text-base">✕</button>
+        <h3 class="text-sm font-black jb-text-accent">➕ ገቢ ያድርጉ (Deposit)</h3>
+        <button onclick="document.getElementById('modal-deposit').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
       </div>
-      <div class="bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] px-2.5 py-1.5 rounded-lg">
+      <div class="jb-alert-warning text-[11px] px-2.5 py-1.5 rounded-lg">
         ⚠️ ከ TeleBirr ወደ TeleBirr፣ ከ CBE ወደ CBE ብቻ ይላኩ።
       </div>
       <form id="form-deposit" class="space-y-2.5">
         <div>
-          <label class="text-slate-400">ባንክ ይምረጡ (Method)</label>
-          <select id="dep-method" class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white"></select>
+          <label class="jb-text-muted">ባንክ ይምረጡ (Method)</label>
+          <select id="dep-method" class="jb-input w-full mt-1 px-3 py-2 rounded-xl"></select>
         </div>
-        <div class="bg-[#0b111e] border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+        <div class="jb-card-inset rounded-xl p-2.5 flex items-center justify-between">
           <div>
-            <div id="dep-agent-name" class="font-bold text-white">-</div>
-            <div id="dep-agent-acc" class="font-mono text-emerald-400 font-bold">-</div>
+            <div id="dep-agent-name" class="font-bold jb-text">-</div>
+            <div id="dep-agent-acc" class="font-mono jb-text-accent font-bold">-</div>
           </div>
-          <button type="button" id="btn-copy-agent" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold">Copy</button>
+          <button type="button" id="btn-copy-agent" class="jb-btn-secondary px-2.5 py-1 rounded-lg font-bold">Copy</button>
         </div>
         <div>
-          <label class="text-slate-400">መጠን (ብር)</label>
-          <input id="dep-amount" type="number" step="1" min="20" required placeholder="50" class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white" />
+          <label class="jb-text-muted">መጠን (ብር)</label>
+          <input id="dep-amount" type="number" step="1" min="20" required placeholder="50" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
         <div>
-          <label class="text-slate-400">የከፈሉበት ማረጋገጫ (SMS / Receipt Link)</label>
-          <textarea id="dep-ref" rows="2" required placeholder="Transaction ID or https://..." class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white"></textarea>
+          <label class="jb-text-muted">የከፈሉበት ማረጋገጫ (SMS / Receipt Link)</label>
+          <textarea id="dep-ref" rows="2" required placeholder="Transaction ID or https://..." class="jb-input w-full mt-1 px-3 py-2 rounded-xl"></textarea>
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black">ላክ (Submit)</button>
+        <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl">ላክ (Submit)</button>
       </form>
     </div>
   </div>
 
   <!-- Withdraw Modal -->
-  <div id="modal-withdraw" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
+  <div id="modal-withdraw" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
       <div class="flex justify-between items-center">
-        <h3 class="text-sm font-black text-amber-400">💸 ገንዘብ ያውጡ (Withdraw)</h3>
-        <button onclick="document.getElementById('modal-withdraw').classList.add('hidden')" class="text-slate-400 hover:text-white text-base">✕</button>
+        <h3 class="text-sm font-black jb-text-gold">💸 ገንዘብ ያውጡ (Withdraw)</h3>
+        <button onclick="document.getElementById('modal-withdraw').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
       </div>
       <form id="form-withdraw" class="space-y-2.5">
         <div>
-          <label class="text-slate-400">ወጪ ማድረጊያ ባንክ</label>
-          <select id="wd-method" class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white">
+          <label class="jb-text-muted">ወጪ ማድረጊያ ባንክ</label>
+          <select id="wd-method" class="jb-input w-full mt-1 px-3 py-2 rounded-xl">
             <option value="telebirr">TeleBirr</option>
             <option value="cbe_birr">CBE Birr</option>
             <option value="cbe">CBE</option>
           </select>
         </div>
         <div>
-          <label class="text-slate-400">ስልክ / የባንክ ሂሳብ ቁጥር</label>
-          <input id="wd-account" type="text" required class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white" />
+          <label class="jb-text-muted">ስልክ / የባንክ ሂሳብ ቁጥር</label>
+          <input id="wd-account" type="text" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
         <div>
-          <label class="text-slate-400">የባለቤቱ ስም</label>
-          <input id="wd-name" type="text" required class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white" />
+          <label class="jb-text-muted">የባለቤቱ ስም</label>
+          <input id="wd-name" type="text" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
         <div>
-          <label class="text-slate-400">መጠን (ብር)</label>
-          <input id="wd-amount" type="number" step="1" min="50" required placeholder="50" class="w-full mt-1 px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white" />
+          <label class="jb-text-muted">መጠን (ብር)</label>
+          <input id="wd-amount" type="number" step="1" min="50" required placeholder="50" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">ላክ (Submit)</button>
+        <button type="submit" class="jb-btn-gold w-full py-2.5 rounded-xl">ላክ (Submit)</button>
       </form>
     </div>
   </div>
 
   <!-- Promo Code Modal -->
-  <div id="modal-promo" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
+  <div id="modal-promo" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
       <div class="flex justify-between items-center">
-        <h3 class="text-sm font-black text-amber-400">🎟️ ፕሮሞ ኮድ (Promo Code)</h3>
-        <button onclick="document.getElementById('modal-promo').classList.add('hidden')" class="text-slate-400 hover:text-white text-base">✕</button>
+        <h3 class="text-sm font-black jb-text-gold">🎟️ ፕሮሞ ኮድ (Promo Code)</h3>
+        <button onclick="document.getElementById('modal-promo').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
       </div>
       <form id="form-promo" class="space-y-2.5">
-        <input id="promo-code-input" type="text" required placeholder="Enter Promo Code (e.g. JEBENA50)" class="w-full px-3 py-2.5 rounded-xl bg-[#0b111e] border border-slate-800 text-white uppercase" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black">Redeem</button>
+        <input id="promo-code-input" type="text" required placeholder="Enter Promo Code (e.g. JEBENA50)" class="jb-input w-full px-3 py-2.5 rounded-xl uppercase" />
+        <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl">Redeem</button>
       </form>
     </div>
   </div>
 
   <!-- Change Password Modal -->
-  <div id="modal-chpass" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
+  <div id="modal-chpass" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
       <div class="flex justify-between items-center">
-        <h3 class="text-sm font-black text-white">🔐 የይለፍ ቃል ቀይር</h3>
-        <button onclick="document.getElementById('modal-chpass').classList.add('hidden')" class="text-slate-400 hover:text-white text-base">✕</button>
+        <h3 class="text-sm font-black jb-text">🔐 የይለፍ ቃል ቀይር</h3>
+        <button onclick="document.getElementById('modal-chpass').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
       </div>
       <form id="form-chpass" class="space-y-2.5">
-        <input id="cp-current" type="password" placeholder="Current Password (if set)" class="w-full px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white" />
-        <input id="cp-new" type="password" required minlength="4" placeholder="New Password (min 4 chars)" class="w-full px-3 py-2 rounded-xl bg-[#0b111e] border border-slate-800 text-white" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black">Update Password</button>
+        <input id="cp-current" type="password" placeholder="Current Password (if set)" class="jb-input w-full px-3 py-2 rounded-xl" />
+        <input id="cp-new" type="password" required minlength="4" placeholder="New Password (min 4 chars)" class="jb-input w-full px-3 py-2 rounded-xl" />
+        <button type="submit" class="jb-btn-info w-full py-2.5 rounded-xl">Update Password</button>
       </form>
     </div>
   </div>
 
   <!-- Guide & Rules Modal (Visual 4-Pattern Pro Layout) -->
-  <div id="modal-guide" class="hidden fixed inset-0 z-50 bg-[#0b111e] flex flex-col p-4 overflow-y-auto">
+  <div id="modal-guide" class="hidden fixed inset-0 z-50 flex flex-col p-4 overflow-y-auto" style="background-color: var(--jb-bg);">
     <div class="max-w-lg mx-auto w-full space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <button onclick="document.getElementById('modal-guide').classList.add('hidden')" class="text-xs text-slate-400 hover:text-white font-bold">Close</button>
-        <h3 class="text-sm font-black text-white">የጨዋታው መመሪያ እና ደንብ</h3>
+      <div class="flex items-center justify-between pb-3" style="border-bottom: 1px solid var(--jb-border);">
+        <button onclick="document.getElementById('modal-guide').classList.add('hidden')" class="text-xs jb-text-muted hover:opacity-80 font-bold">Close</button>
+        <h3 class="text-sm font-black jb-text">የጨዋታው መመሪያ እና ደንብ</h3>
         <div class="w-8"></div>
       </div>
 
-      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs text-slate-300 leading-relaxed">
-        <div class="font-black text-white">ጀበና ቢንጎ — የተጠቃሚ መመሪያ እና የስምምነት ውል</div>
-        <p class="text-[11px] text-slate-400">
+      <div class="jb-card rounded-2xl p-4 space-y-3 text-xs jb-text-secondary leading-relaxed">
+        <div class="font-black jb-text">ጀበና ቢንጎ — የተጠቃሚ መመሪያ እና የስምምነት ውል</div>
+        <p class="text-[11px] jb-text-muted">
           እንኳን ወደ ጀበና ቢንጎ ቤተሰብ በደህና መጡ! መዝናናትን እና ደህንነትን ቅድሚያ የምንሰጣቸው ጉዳዮች ናቸው። መጫወት ከመጀመርዎ በፊት እነዚህን መመሪያዎች በጥንቃቄ ያንብቡ:
         </p>
-        <div class="font-bold text-emerald-400">1. የጨዋታው ባህሪ እና አሠራር</div>
-        <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+        <div class="font-bold jb-text-accent">1. የጨዋታው ባህሪ እና አሠራር</div>
+        <ul class="list-disc pl-4 space-y-1 text-[11px] jb-text-secondary">
           <li>ሙሉ በሙሉ በዕድል የሚታይ: የጀበና ቢንጎ ውጤቶች ሙሉ በሙሉ በዕድል እና በዘፈቀደ (Random) ይወሰናሉ።</li>
           <li>አውቶማቲክ አሸናፊ: የማሸነፊያ ቁጥሮች ሲሞሉ ሲስተሙ በራሱ BINGO ብሎ አሸናፊውን ያሳያል።</li>
           <li>ለመዝናኛ ብቻ: ከ21 ዓመት በላይ ለሆኑ ተጫዋቾች የተዘጋጀ ነው።</li>
         </ul>
-        <div class="font-bold text-emerald-400">2. የአካውንት እና የክፍያ አስተዳደር</div>
-        <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+        <div class="font-bold jb-text-accent">2. የአካውንት እና የክፍያ አስተዳደር</div>
+        <ul class="list-disc pl-4 space-y-1 text-[11px] jb-text-secondary">
           <li>ወደ ጀበና ቢንጎ ሂሳብ የሚገባ ማንኛውም ገንዘብ በቀጥታ ለጨዋታ የተመደበ ነው። ዋና ሂሳብዎን በማንኛውም ሰዓት ወጪ ማድረግ ይችላሉ።</li>
         </ul>
       </div>
 
-      <div class="bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="text-xs font-black text-amber-400">🏆 ማሸነፊያ መንገዶች (Winning Patterns)</div>
-        <div class="text-[11px] text-slate-400">ከታች ባሉት አራት ቅርፆች መሠረት አምስት ቁጥሮችን ካገኙ ወዲያውኑ BINGO ያሸንፋሉ:</div>
+      <div class="jb-card rounded-2xl p-4 space-y-3">
+        <div class="text-xs font-black jb-text-gold">🏆 ማሸነፊያ መንገዶች (Winning Patterns)</div>
+        <div class="text-[11px] jb-text-muted">ከታች ባሉት አራት ቅርፆች መሠረት አምስት ቁጥሮችን ካገኙ ወዲያውኑ BINGO ያሸንፋሉ:</div>
         <div id="guide-patterns-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1"></div>
       </div>
 
-      <button onclick="document.getElementById('modal-guide').classList.add('hidden')" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-lg">
+      <button onclick="document.getElementById('modal-guide').classList.add('hidden')" class="jb-btn-primary w-full py-3 rounded-xl text-xs shadow-lg">
         ተረዳሁ (Got It)
       </button>
     </div>
   </div>
 
   <!-- Info Modal (Support) -->
-  <div id="modal-info" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-[#11192c] border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
+  <div id="modal-info" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
       <div class="flex justify-between items-center">
-        <h3 id="modal-info-title" class="text-sm font-black text-emerald-400">Info</h3>
-        <button onclick="document.getElementById('modal-info').classList.add('hidden')" class="text-slate-400 hover:text-white text-base">✕</button>
+        <h3 id="modal-info-title" class="text-sm font-black jb-text-accent">Info</h3>
+        <button onclick="document.getElementById('modal-info').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
       </div>
-      <div id="modal-info-body" class="text-slate-300 leading-relaxed whitespace-pre-line"></div>
+      <div id="modal-info-body" class="jb-text-secondary leading-relaxed whitespace-pre-line"></div>
     </div>
   </div>
 
   <!-- Winner Celebration Modal -->
-  <div id="winner-modal" class="hidden fixed inset-0 z-50 bg-[#070b14]/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-    <div class="max-w-xs w-full text-center space-y-3 animate-pop my-auto">
-      <div class="text-[11px] font-bold text-amber-300 tracking-wide">✨ አሸናፊ ተገኝቷል! ✨</div>
-      <div class="text-sm font-black text-slate-200 tracking-wider" id="ui-winner-header">አሸናፊ (WINNER)</div>
-      <div class="text-4xl font-black tracking-[0.22em] text-white glow-text leading-none">BINGO!</div>
+  <div id="winner-modal" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+    <div class="jb-modal-panel max-w-xs w-full rounded-3xl p-5 text-center space-y-3 animate-pop my-auto">
+      <div class="text-[11px] font-bold jb-text-gold tracking-wide">✨ አሸናፊ ተገኝቷል! ✨</div>
+      <div class="text-sm font-black jb-text-secondary tracking-wider" id="ui-winner-header">አሸናፊ (WINNER)</div>
+      <div class="text-4xl font-black tracking-[0.22em] jb-brand-title leading-none">BINGO!</div>
 
       <!-- White 5x5 Winning Card -->
-      <div class="bg-white text-slate-900 rounded-2xl p-2.5 shadow-2xl mx-auto max-w-[235px]">
+      <div class="jb-paper-card rounded-2xl p-2.5 mx-auto max-w-[235px]">
         <div class="grid grid-cols-5 gap-1 text-[11px] font-black text-white mb-1">
           <div class="bg-sky-500 rounded py-0.5">B</div>
           <div class="bg-indigo-500 rounded py-0.5">I</div>
@@ -631,20 +638,21 @@
       </div>
 
       <div>
-        <div id="ui-winner-name" class="text-xl font-black text-white">Player</div>
-        <div id="ui-winner-phone" class="text-xs text-slate-300 font-bold mt-0.5">ስልክ: 09XXXXXX</div>
-        <div id="ui-winner-card-num" class="text-xs text-sky-400 font-black mt-0.5">አሸናፊ ካርቴላ: #0</div>
+        <div id="ui-winner-name" class="text-xl font-black jb-text">Player</div>
+        <div id="ui-winner-phone" class="text-xs jb-text-secondary font-bold mt-0.5">ስልክ: 09XXXXXX</div>
+        <div id="ui-winner-card-num" class="text-xs jb-text-info font-black mt-0.5">አሸናፊ ካርቴላ: #0</div>
       </div>
 
-      <div class="bg-[#0f172a] border border-amber-500/60 rounded-2xl px-4 py-2.5 inline-block min-w-[190px] shadow-[0_0_20px_rgba(245,158,11,0.2)]">
-        <div class="text-[10px] text-slate-300 font-bold">የገንዘብ ሽልማት (PRIZE)</div>
-        <div id="ui-winner-prize" class="text-xl font-black text-amber-400">0.00 ETB</div>
+      <div class="jb-card-gold rounded-2xl px-4 py-2.5 inline-block min-w-[190px]">
+        <div class="text-[10px] jb-text-muted font-bold">የገንዘብ ሽልማት (PRIZE)</div>
+        <div id="ui-winner-prize" class="text-xl font-black jb-text-gold tabular-nums">0.00 ETB</div>
       </div>
 
-      <div class="text-[10px] text-slate-500 pt-1">@jebena_bingo_bot</div>
+      <div class="text-[10px] jb-text-muted pt-1">@jebena_bingo_bot</div>
     </div>
   </div>
 
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/theme.js?v=15"></script>
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>

@@ -84,6 +84,10 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_app = client.get("/app")
         assert r_app.status_code == 200
         assert "Jebena Bingo" in r_app.text
+        assert 'name="color-scheme"' in r_app.text
+
+        assert client.get("/static/theme.css").status_code == 200
+        assert client.get("/static/theme.js").status_code == 200
 
         r_me = client.get("/api/me", headers={"X-Test-User": "888001"})
         assert r_me.status_code == 200
@@ -93,6 +97,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_admin = client.get("/admin/login")
         assert r_admin.status_code == 200
+        assert 'name="color-scheme"' in r_admin.text
 
         r_login = client.post(
             "/admin/login",

@@ -3,55 +3,55 @@
 
 {% block content %}
 <div>
-  <h1 class="text-xl font-black text-white">Database Backup & Restore</h1>
-  <p class="text-xs text-slate-400">Export all users, balances, transactions, promos, and settings before redeploying, and restore anytime.</p>
+  <h1 class="text-xl font-black jb-text">Database Backup & Restore</h1>
+  <p class="text-xs jb-text-muted">Export all users, balances, transactions, promos, and settings before redeploying, and restore anytime.</p>
 </div>
 
 <!-- Current DB Summary -->
 <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
-    <div class="text-xs text-slate-400">Users</div>
-    <div class="text-2xl font-black text-white mt-1">{{ counts.users }}</div>
+  <div class="jb-card rounded-2xl p-4">
+    <div class="text-xs jb-text-muted font-semibold">Users</div>
+    <div class="text-2xl font-black jb-text mt-1 tabular-nums">{{ counts.users }}</div>
   </div>
-  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
-    <div class="text-xs text-slate-400">Transactions</div>
-    <div class="text-2xl font-black text-emerald-400 mt-1">{{ counts.transactions }}</div>
+  <div class="jb-card-accent rounded-2xl p-4">
+    <div class="text-xs jb-text-muted font-semibold">Transactions</div>
+    <div class="text-2xl font-black jb-text-accent mt-1 tabular-nums">{{ counts.transactions }}</div>
   </div>
-  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
-    <div class="text-xs text-slate-400">Promo Codes</div>
-    <div class="text-2xl font-black text-amber-400 mt-1">{{ counts.promos }}</div>
+  <div class="jb-card-gold rounded-2xl p-4">
+    <div class="text-xs jb-text-muted font-semibold">Promo Codes</div>
+    <div class="text-2xl font-black jb-text-gold mt-1 tabular-nums">{{ counts.promos }}</div>
   </div>
-  <div class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4">
-    <div class="text-xs text-slate-400">Game Rounds</div>
-    <div class="text-2xl font-black text-sky-400 mt-1">{{ counts.rounds }}</div>
+  <div class="jb-card-info rounded-2xl p-4">
+    <div class="text-xs jb-text-muted font-semibold">Game Rounds</div>
+    <div class="text-2xl font-black jb-text-info mt-1 tabular-nums">{{ counts.rounds }}</div>
   </div>
 </section>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   <!-- Export Card -->
-  <section class="bg-[#0f1626] border border-emerald-500/30 rounded-2xl p-5 space-y-4">
+  <section class="jb-card-accent rounded-2xl p-5 space-y-4">
     <div>
-      <h2 class="text-sm font-black text-emerald-400">⬇️ Export Full Database Backup</h2>
-      <p class="text-xs text-slate-400 mt-1">
+      <h2 class="text-sm font-black jb-text-accent">⬇️ Export Full Database Backup</h2>
+      <p class="text-xs jb-text-muted mt-1">
         Downloads a complete JSON snapshot of all users, wallets, passwords, transactions, promo codes, game rounds, and settings.
       </p>
     </div>
-    <a href="/admin/backup/export" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow">
+    <a href="/admin/backup/export" class="jb-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs shadow">
       <span>Download Backup (.json)</span>
     </a>
   </section>
 
   <!-- Import Card -->
-  <section class="bg-[#0f1626] border border-amber-500/30 rounded-2xl p-5 space-y-4">
+  <section class="jb-card-gold rounded-2xl p-5 space-y-4">
     <div>
-      <h2 class="text-sm font-black text-amber-400">⬆️ Import & Restore Backup</h2>
-      <p class="text-xs text-slate-400 mt-1">
-        Upload a previously exported <code>.json</code> backup file. This replaces current database records with the backup snapshot.
+      <h2 class="text-sm font-black jb-text-gold">⬆️ Import & Restore Backup</h2>
+      <p class="text-xs jb-text-muted mt-1">
+        Upload a previously exported <code class="jb-code px-1 rounded">.json</code> backup file. This replaces current database records with the backup snapshot.
       </p>
     </div>
     <form method="post" action="/admin/backup/import" enctype="multipart/form-data" class="space-y-3" onsubmit="return confirm('Restore database from this backup file? Current records will be replaced.');">
-      <input type="file" name="backup_file" accept=".json,application/json" required class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-800 file:text-white hover:file:bg-slate-700" />
-      <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow">
+      <input type="file" name="backup_file" accept=".json,application/json" required class="jb-input-file block w-full text-xs jb-text-secondary" />
+      <button type="submit" class="jb-btn-gold px-5 py-2.5 rounded-xl text-xs shadow">
         Upload & Restore Backup
       </button>
     </form>

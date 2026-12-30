@@ -4,22 +4,22 @@
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
-    <h1 class="text-xl font-black text-white">Deposits & Withdrawals</h1>
-    <p class="text-xs text-slate-400">Verify Telebirr / CBE receipts and process payouts</p>
+    <h1 class="text-xl font-black jb-text">Deposits & Withdrawals</h1>
+    <p class="text-xs jb-text-muted">Verify Telebirr / CBE receipts and process payouts</p>
   </div>
   <div class="flex gap-1.5 text-xs font-bold">
     {% for st in ['pending', 'approved', 'rejected', 'all'] %}
-      <a href="/admin/transactions?status={{ st }}" class="px-3 py-1.5 rounded-lg capitalize {{ 'bg-amber-500 text-slate-950' if status_filter == st else 'bg-[#0f1626] border border-slate-800 text-slate-300 hover:bg-slate-800' }}">
+      <a href="/admin/transactions?status={{ st }}" class="px-3 py-1.5 rounded-lg capitalize {{ 'jb-btn-gold' if status_filter == st else 'jb-btn-secondary' }}">
         {{ st }}
       </a>
     {% endfor %}
   </div>
 </div>
 
-<section class="bg-[#0f1626] border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+<section class="jb-card rounded-2xl p-4 overflow-x-auto">
   {% if rows %}
-    <table class="w-full text-left text-xs">
-      <thead class="text-slate-400 border-b border-slate-800">
+    <table class="jb-table w-full text-left text-xs">
+      <thead>
         <tr>
           <th class="py-2.5 pr-3">ID</th>
           <th class="pr-3">Type</th>
@@ -31,40 +31,40 @@
           <th>Action</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-800/80">
+      <tbody>
         {% for tx, u in rows %}
-          <tr class="hover:bg-slate-900/40">
-            <td class="py-3 pr-3 font-mono text-slate-400">#{{ tx.id }}</td>
-            <td class="pr-3 font-black uppercase {{ 'text-emerald-400' if tx.type == 'deposit' else 'text-sky-400' }}">{{ tx.type }}</td>
+          <tr>
+            <td class="py-3 pr-3 font-mono jb-text-muted">#{{ tx.id }}</td>
+            <td class="pr-3 font-black uppercase {{ 'jb-text-accent' if tx.type == 'deposit' else 'jb-text-info' }}">{{ tx.type }}</td>
             <td class="pr-3">
-              <div class="font-bold text-white">{{ u.full_name }}</div>
-              <div class="text-[11px] text-slate-400 font-mono">{{ u.telegram_id }}</div>
+              <div class="font-bold jb-text">{{ u.full_name }}</div>
+              <div class="text-[11px] jb-text-muted font-mono">{{ u.telegram_id }}</div>
             </td>
-            <td class="pr-3 uppercase font-semibold">{{ tx.method or '—' }}</td>
-            <td class="pr-3 font-black text-amber-400">{{ "%.2f"|format(tx.amount) }} ETB</td>
+            <td class="pr-3 uppercase font-semibold jb-text-secondary">{{ tx.method or '—' }}</td>
+            <td class="pr-3 font-black jb-text-gold tabular-nums">{{ "%.2f"|format(tx.amount) }} ETB</td>
             <td class="pr-3 max-w-xs">
               {% if tx.reference_id %}
                 {% if tx.reference_id.startswith('http://') or tx.reference_id.startswith('https://') %}
-                  <a href="{{ tx.reference_id }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 hover:bg-sky-500/25 font-bold">
+                  <a href="{{ tx.reference_id }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold">
                     🔗 Open Receipt Link ↗
                   </a>
-                  <div class="text-[10px] text-slate-500 truncate mt-0.5">{{ tx.reference_id }}</div>
+                  <div class="text-[10px] jb-text-muted truncate mt-0.5">{{ tx.reference_id }}</div>
                 {% else %}
-                  <code class="px-2 py-0.5 rounded bg-slate-800 text-slate-200">{{ tx.reference_id }}</code>
+                  <code class="jb-code px-2 py-0.5 rounded">{{ tx.reference_id }}</code>
                 {% endif %}
               {% endif %}
               {% if tx.account_number %}
-                <div class="text-slate-200 font-mono">{{ tx.account_number }}</div>
-                <div class="text-[11px] text-slate-400">{{ tx.account_name }}</div>
+                <div class="jb-text font-mono">{{ tx.account_number }}</div>
+                <div class="text-[11px] jb-text-muted">{{ tx.account_name }}</div>
               {% endif %}
             </td>
             <td class="pr-3">
               {% if tx.status == 'pending' %}
-                <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Pending</span>
+                <span class="jb-badge-pending px-2 py-0.5 rounded-full font-bold">Pending</span>
               {% elif tx.status == 'approved' %}
-                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">Approved</span>
+                <span class="jb-badge-success px-2 py-0.5 rounded-full font-bold">Approved</span>
               {% else %}
-                <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">{{ tx.status|capitalize }}</span>
+                <span class="jb-badge-danger px-2 py-0.5 rounded-full font-bold">{{ tx.status|capitalize }}</span>
               {% endif %}
             </td>
             <td class="py-2">
@@ -73,16 +73,16 @@
                   <form method="post" action="/admin/tx/{{ tx.id }}/decide">
                     <input type="hidden" name="decision" value="approve" />
                     <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />
-                    <button class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white">Approve</button>
+                    <button class="jb-btn-primary px-3 py-1 rounded-lg">Approve</button>
                   </form>
                   <form method="post" action="/admin/tx/{{ tx.id }}/decide">
                     <input type="hidden" name="decision" value="reject" />
                     <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />
-                    <button class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 font-bold text-white">Reject</button>
+                    <button class="jb-btn-danger px-3 py-1 rounded-lg">Reject</button>
                   </form>
                 </div>
               {% else %}
-                <span class="text-slate-500">—</span>
+                <span class="jb-text-muted">—</span>
               {% endif %}
             </td>
           </tr>
@@ -90,7 +90,7 @@
       </tbody>
     </table>
   {% else %}
-    <p class="text-xs text-slate-500 py-6 text-center">No {{ status_filter }} transactions found.</p>
+    <p class="text-xs jb-text-muted py-6 text-center">No {{ status_filter }} transactions found.</p>
   {% endif %}
 </section>
 {% endblock %}

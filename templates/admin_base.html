@@ -3,52 +3,77 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
   <title>{% block title %}Admin{% endblock %} — ጀበና ቢንጎ | Jebena Bingo</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700;800;900&family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/theme.css?v=15" />
 </head>
-<body class="min-h-screen bg-[#090e1a] text-slate-100 flex flex-col md:flex-row">
+<body class="min-h-screen flex flex-col md:flex-row">
   <!-- Sidebar -->
-  <aside class="w-full md:w-64 bg-[#0f1626] border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between shrink-0">
+  <aside class="jb-sidebar w-full md:w-64 border-b md:border-b-0 md:border-r flex flex-col justify-between shrink-0">
     <div>
-      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div class="p-4 flex items-center justify-between gap-2" style="border-bottom: 1px solid var(--jb-border-subtle);">
         <div>
-          <div class="text-base font-black bg-gradient-to-r from-emerald-400 to-amber-300 bg-clip-text text-transparent">
-            ጀበና ቢንጎ
-          </div>
-          <div class="text-[10px] tracking-[0.2em] text-slate-400 font-bold">ADMIN PANEL</div>
+          <div class="text-base font-black jb-brand-title">ጀበና ቢንጎ</div>
+          <div class="text-[10px] tracking-[0.2em] jb-text-muted font-bold">ADMIN PANEL</div>
         </div>
-        <a href="/app" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold">
-          Mini App ↗
-        </a>
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-theme-toggle class="jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center text-xs md:hidden" aria-label="Toggle color theme">
+            <span class="jb-icon-sun" aria-hidden="true">☀️</span>
+            <span class="jb-icon-moon" aria-hidden="true">🌙</span>
+          </button>
+          <a href="/app" target="_blank" class="jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+            Mini App ↗
+          </a>
+        </div>
       </div>
 
       <nav class="p-3 flex md:flex-col gap-1 overflow-x-auto text-xs font-bold">
-        <a href="/admin" class="px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap {{ 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' if active_tab == 'overview' else 'text-slate-400 hover:bg-slate-800/70 hover:text-white' }}">
+        <a href="/admin" data-active="{{ 'true' if active_tab == 'overview' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
           <span>📊</span><span>Overview</span>
         </a>
-        <a href="/admin/transactions" class="px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 whitespace-nowrap {{ 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' if active_tab == 'transactions' else 'text-slate-400 hover:bg-slate-800/70 hover:text-white' }}">
+        <a href="/admin/transactions" data-active="{{ 'true' if active_tab == 'transactions' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 whitespace-nowrap">
           <span class="flex items-center gap-2.5"><span>💳</span><span>Deposits & Withdraws</span></span>
           {% if pending_count and pending_count > 0 %}
-            <span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">{{ pending_count }}</span>
+            <span class="jb-badge-pending px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums">{{ pending_count }}</span>
           {% endif %}
         </a>
-        <a href="/admin/users" class="px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap {{ 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' if active_tab == 'users' else 'text-slate-400 hover:bg-slate-800/70 hover:text-white' }}">
+        <a href="/admin/users" data-active="{{ 'true' if active_tab == 'users' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
           <span>👥</span><span>Users</span>
         </a>
-        <a href="/admin/promos" class="px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap {{ 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' if active_tab == 'promos' else 'text-slate-400 hover:bg-slate-800/70 hover:text-white' }}">
+        <a href="/admin/promos" data-active="{{ 'true' if active_tab == 'promos' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
           <span>🎟️</span><span>Promo Codes</span>
         </a>
-        <a href="/admin/settings" class="px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap {{ 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' if active_tab == 'settings' else 'text-slate-400 hover:bg-slate-800/70 hover:text-white' }}">
+        <a href="/admin/settings" data-active="{{ 'true' if active_tab == 'settings' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
           <span>⚙️</span><span>Settings & Broadcast</span>
         </a>
-        <a href="/admin/backup" class="px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap {{ 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' if active_tab == 'backup' else 'text-slate-400 hover:bg-slate-800/70 hover:text-white' }}">
+        <a href="/admin/backup" data-active="{{ 'true' if active_tab == 'backup' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
           <span>💾</span><span>Backup & Restore</span>
         </a>
       </nav>
     </div>
 
-    <div class="hidden md:block p-4 border-t border-slate-800">
-      <a href="/admin/logout" class="block text-center py-2 rounded-xl bg-rose-600/15 border border-rose-500/30 text-rose-300 hover:bg-rose-600/25 text-xs font-bold">
+    <div class="hidden md:block p-4 space-y-3" style="border-top: 1px solid var(--jb-border-subtle);">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider jb-text-muted font-bold mb-1.5">Appearance</div>
+        <div class="jb-segmented grid grid-cols-3 rounded-xl p-0.5 text-[10px] font-bold" role="group" aria-label="Color theme">
+          <button type="button" data-theme-choice="system" data-active="true" class="jb-segmented-btn py-1.5 rounded-lg">Auto</button>
+          <button type="button" data-theme-choice="light" data-active="false" class="jb-segmented-btn py-1.5 rounded-lg">☀️ Light</button>
+          <button type="button" data-theme-choice="dark" data-active="false" class="jb-segmented-btn py-1.5 rounded-lg">🌙 Dark</button>
+        </div>
+      </div>
+      <a href="/admin/logout" class="jb-btn-danger-soft block text-center py-2 rounded-xl text-xs">
         Logout
       </a>
     </div>
@@ -58,7 +83,7 @@
   <main class="flex-1 p-4 md:p-8 overflow-y-auto">
     <div class="max-w-6xl mx-auto space-y-6">
       {% if flash %}
-        <div class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-sm px-4 py-2.5 rounded-xl">
+        <div class="jb-alert-success text-sm px-4 py-2.5 rounded-xl font-semibold">
           {{ flash }}
         </div>
       {% endif %}
@@ -66,5 +91,7 @@
       {% block content %}{% endblock %}
     </div>
   </main>
+
+  <script src="/static/theme.js?v=15"></script>
 </body>
 </html>

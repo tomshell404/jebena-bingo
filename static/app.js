@@ -51,10 +51,8 @@
   function showToast(msg, isError = false) {
     const box = el("toast-box");
     box.textContent = msg;
-    box.className = `text-xs font-semibold px-3 py-2 rounded-xl border ${
-      isError
-        ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
-        : "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+    box.className = `text-xs font-semibold px-3 py-2 rounded-xl ${
+      isError ? "jb-alert-error" : "jb-alert-success"
     }`;
     box.classList.remove("hidden");
     setTimeout(() => box.classList.add("hidden"), 3500);
@@ -138,7 +136,7 @@
     });
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       const active = btn.dataset.tab === tab;
-      btn.className = `nav-tab flex flex-col items-center gap-0.5 ${active ? "text-amber-400" : "text-slate-400"}`;
+      btn.setAttribute("data-active", String(active));
     });
     if (tab === "wallet") loadWallet();
     if (tab === "rank") loadLeaderboard();
@@ -154,8 +152,8 @@
 
   function applyTranslations() {
     const isAm = currentLang === "am";
-    el("btn-lang-am").className = `px-2.5 py-1 rounded-md transition ${isAm ? "bg-white text-slate-950" : "text-slate-400"}`;
-    el("btn-lang-en").className = `px-2.5 py-1 rounded-md transition ${!isAm ? "bg-white text-slate-950" : "text-slate-400"}`;
+    el("btn-lang-am").setAttribute("data-active", String(isAm));
+    el("btn-lang-en").setAttribute("data-active", String(!isAm));
 
     el("lbl-kpi-timer").textContent = isAm ? "ጨዋታው ሊጀምር ነው" : "Starting In";
     el("lbl-kpi-pool").textContent = isAm ? "ደራሽ" : "Prize Pool";
@@ -231,16 +229,16 @@
     el("w-bonus").textContent = `${data.bonus_balance.toFixed(2)} ETB`;
     const list = el("wallet-tx-list");
     if (!data.transactions.length) {
-      list.innerHTML = `<div class="text-slate-500">No transactions yet.</div>`;
+      list.innerHTML = `<div class="jb-text-muted py-4 text-center">ታሪክ የለም (No transactions yet).</div>`;
       return;
     }
     list.innerHTML = data.transactions
       .map((tx) => {
         const sign = tx.amount > 0 ? "+" : "";
-        const color = tx.amount >= 0 ? "text-emerald-400" : "text-rose-400";
-        return `<div class="flex justify-between py-1.5 border-b border-slate-800/70">
-          <span class="uppercase font-bold text-slate-300">${tx.type} <span class="text-[10px] text-slate-500">[${tx.status}]</span></span>
-          <span class="font-black ${color}">${sign}${tx.amount.toFixed(2)} ETB</span>
+        const color = tx.amount >= 0 ? "jb-text-accent" : "jb-text-danger";
+        return `<div class="flex justify-between py-1.5" style="border-bottom: 1px solid var(--jb-border-subtle);">
+          <span class="uppercase font-bold jb-text-secondary">${tx.type} <span class="text-[10px] jb-text-muted">[${tx.status}]</span></span>
+          <span class="font-black tabular-nums ${color}">${sign}${tx.amount.toFixed(2)} ETB</span>
         </div>`;
       })
       .join("");
@@ -259,26 +257,26 @@
 
     if (!rows.length) {
       podium.innerHTML = "";
-      list.innerHTML = `<div class="text-slate-500 text-center py-6 bg-[#11192c] border border-slate-800 rounded-2xl">እስካሁን ተጫዋቾች የሉም (No ranked players yet).</div>`;
+      list.innerHTML = `<div class="jb-card jb-text-muted text-center py-6 rounded-2xl">እስካሁን ተጫዋቾች የሉም (No ranked players yet).</div>`;
       return;
     }
 
     const podiumSlots = [
-      { row: rows[1], rank: 2, border: "border-slate-400/50", badgeBg: "bg-slate-300 text-slate-950", pad: "pt-6 pb-3", crown: "" },
-      { row: rows[0], rank: 1, border: "border-amber-400/70 shadow-[0_0_20px_rgba(245,158,11,0.18)]", badgeBg: "bg-amber-400 text-slate-950", pad: "pt-8 pb-4", crown: '<div class="text-lg -mt-8 mb-0.5">👑</div>' },
-      { row: rows[2], rank: 3, border: "border-orange-500/50", badgeBg: "bg-amber-600 text-white", pad: "pt-6 pb-2.5", crown: "" },
+      { row: rows[1], rank: 2, cardCls: "jb-card", badgeBg: "bg-slate-300 text-slate-950", pad: "pt-6 pb-3", crown: "" },
+      { row: rows[0], rank: 1, cardCls: "jb-card-gold", badgeBg: "bg-amber-400 text-slate-950", pad: "pt-8 pb-4", crown: '<div class="text-lg -mt-8 mb-0.5">👑</div>' },
+      { row: rows[2], rank: 3, cardCls: "jb-card", badgeBg: "bg-amber-600 text-white", pad: "pt-6 pb-2.5", crown: "" },
     ];
 
     podium.innerHTML = podiumSlots
       .map((s) => {
         if (!s.row) return `<div></div>`;
-        return `<div class="relative bg-[#11192c] border ${s.border} rounded-2xl ${s.pad} px-2 text-center">
+        return `<div class="relative ${s.cardCls} rounded-2xl ${s.pad} px-2 text-center">
           <div class="absolute -top-4 left-1/2 -translate-x-1/2 flex flex-col items-center">
             ${s.crown}
             <div class="w-8 h-8 rounded-full ${s.badgeBg} font-black text-sm flex items-center justify-center shadow-lg">${s.rank}</div>
           </div>
-          <div class="text-xs font-extrabold text-white truncate mt-1">${s.row.name}</div>
-          <div class="mt-1.5 inline-block px-2 py-0.5 rounded bg-amber-100/90 text-slate-950 text-[10px] font-black">
+          <div class="text-xs font-extrabold jb-text truncate mt-1">${s.row.name}</div>
+          <div class="mt-1.5 inline-block px-2 py-0.5 rounded bg-amber-100 text-slate-950 text-[10px] font-black tabular-nums">
             ${s.row.cards.toLocaleString()} Cards
           </div>
         </div>`;
@@ -286,12 +284,12 @@
       .join("");
 
     list.innerHTML = rows.slice(3)
-      .map((r, i) => `<div class="bg-[#11192c] border border-slate-800 border-l-2 border-l-emerald-500 rounded-xl px-3 py-2.5 flex justify-between items-center">
+      .map((r, i) => `<div class="jb-rank-row rounded-xl px-3 py-2.5 flex justify-between items-center">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="w-6 h-6 rounded-full border border-emerald-500/50 bg-emerald-500/10 text-emerald-300 text-[11px] font-black flex items-center justify-center shrink-0">${i + 4}</span>
-          <span class="font-bold text-white truncate">${r.name}</span>
+          <span class="jb-pill-play w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 tabular-nums">${i + 4}</span>
+          <span class="font-bold jb-text truncate">${r.name}</span>
         </div>
-        <span class="font-black text-emerald-400 shrink-0">${r.cards.toLocaleString()} Cards</span>
+        <span class="font-black jb-text-accent shrink-0 tabular-nums">${r.cards.toLocaleString()} Cards</span>
       </div>`)
       .join("");
   }
@@ -304,16 +302,16 @@
     el("p-won-week").textContent = `${data.won_week.toFixed(2)} ETB`;
     const hist = el("game-history-list");
     if (!data.games.length) {
-      hist.innerHTML = `<div class="text-center py-6 text-slate-500">ታሪክ የለም (No games played yet)</div>`;
+      hist.innerHTML = `<div class="text-center py-6 jb-text-muted">ታሪክ የለም (No games played yet)</div>`;
       return;
     }
     hist.innerHTML = data.games
-      .map((g) => `<div class="flex justify-between items-center py-2 border-b border-slate-800/70">
+      .map((g) => `<div class="flex justify-between items-center py-2" style="border-bottom: 1px solid var(--jb-border-subtle);">
         <div>
-          <div class="font-bold text-white">Round #${g.round_id} • Card #${g.card_number}</div>
-          <div class="text-[10px] text-slate-400">Stake: ${g.stake} ETB [${g.status}]</div>
+          <div class="font-bold jb-text">Round #${g.round_id} • Card #${g.card_number}</div>
+          <div class="text-[10px] jb-text-muted">Stake: ${g.stake} ETB [${g.status}]</div>
         </div>
-        <div class="font-black ${g.won ? "text-emerald-400" : "text-slate-500"}">
+        <div class="font-black tabular-nums ${g.won ? "jb-text-accent" : "jb-text-muted"}">
           ${g.won ? `+${g.prize.toFixed(2)} ETB` : "—"}
         </div>
       </div>`)
@@ -327,13 +325,6 @@
     }
     currentStake = stake;
     el("ui-stake-label").textContent = stake;
-
-    document.querySelectorAll(".stake-btn").forEach((btn) => {
-      const s = Number(btn.dataset.stake);
-      btn.className = s === stake
-        ? "stake-btn py-1.5 rounded-xl font-extrabold text-xs bg-emerald-600 text-white shadow"
-        : "stake-btn py-1.5 rounded-xl font-extrabold text-xs bg-[#11192c] border border-slate-800 text-slate-300";
-    });
 
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const query = initData
@@ -518,14 +509,14 @@
       const isClaimed = claimedSet.has(i);
 
       if (isMine) {
-        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.6)] cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] jb-tile-mine";
         btn.disabled = true;
       } else if (isClaimed) {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-500/15 border border-slate-500/20 text-slate-400 opacity-30 blur-[1.5px] pointer-events-none select-none cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold jb-tile-taken";
         btn.disabled = true;
       } else {
-        btn.className = `h-8 rounded-lg text-[11px] font-bold bg-[#11192c] border border-slate-800/90 text-slate-200 transition ${
-          maxReached ? "opacity-50 cursor-not-allowed" : "hover:bg-emerald-600/80 hover:text-white"
+        btn.className = `h-8 rounded-lg text-[11px] font-bold jb-tile ${
+          maxReached ? "jb-tile-disabled" : ""
         }`;
         btn.disabled = maxReached;
         btn.onclick = () => {
@@ -577,7 +568,7 @@
               .join("")
           )
           .join("");
-        return `<div class="w-28 shrink-0 bg-white text-slate-900 rounded-xl p-1.5 shadow-lg">
+        return `<div class="w-28 shrink-0 jb-paper-card rounded-xl p-1.5">
           <div class="text-center text-[10px] font-black text-slate-700 mb-0.5">#${card.card_number}</div>
           <div class="grid grid-cols-5 gap-0.5 text-center text-[8px] font-black text-white mb-0.5">
             <div class="bg-sky-500 rounded-sm">B</div>
@@ -602,7 +593,7 @@
 
     const stripHtml = drawn.slice(-8).reverse().map((b) => {
       const l = b <= 15 ? "B" : b <= 30 ? "I" : b <= 45 ? "N" : b <= 60 ? "G" : "O";
-      return `<div class="w-8 h-8 rounded-full border-2 border-emerald-400 bg-emerald-500/20 text-white text-[9px] font-black flex items-center justify-center shrink-0">${l}-${b}</div>`;
+      return `<div class="w-8 h-8 rounded-full jb-recent-ball text-[9px] font-black flex items-center justify-center shrink-0">${l}-${b}</div>`;
     }).join("");
 
     el("recent-balls-strip").innerHTML = stripHtml;
@@ -613,7 +604,7 @@
     boardEl.innerHTML = "";
     const drawnSet = new Set(roomState.drawn_balls || []);
     const lastBall = roomState.last_ball;
-    const colColors = ["text-sky-400", "text-indigo-400", "text-purple-400", "text-emerald-400", "text-orange-400"];
+    const colColors = ["jb-col-b", "jb-col-i", "jb-col-n", "jb-col-g", "jb-col-o"];
 
     for (let row = 0; row < 15; row++) {
       for (let col = 0; col < 5; col++) {
@@ -621,11 +612,11 @@
         const cell = document.createElement("div");
         cell.textContent = num;
         if (num === lastBall) {
-          cell.className = "py-0.5 rounded bg-white text-slate-950 font-black shadow";
+          cell.className = "py-0.5 rounded jb-board-last";
         } else if (drawnSet.has(num)) {
-          cell.className = "py-0.5 rounded bg-emerald-500 text-slate-950 font-black";
+          cell.className = "py-0.5 rounded jb-board-drawn";
         } else {
-          cell.className = `py-0.5 rounded bg-[#0c1220] ${colColors[col]}`;
+          cell.className = `py-0.5 rounded jb-board-cell ${colColors[col]}`;
         }
         boardEl.appendChild(cell);
       }
@@ -642,7 +633,7 @@
     const drawnSet = new Set(roomState.drawn_balls || []);
 
     if (myCards.length === 0) {
-      container.innerHTML = `<div class="text-xs text-slate-500 text-center py-6">እስካሁን ካርቴላ አልገዙም (No card selected).</div>`;
+      container.innerHTML = `<div class="text-xs jb-text-muted text-center py-6">እስካሁን ካርቴላ አልገዙም (No card selected).</div>`;
       return;
     }
 
@@ -650,12 +641,12 @@
     myCards.forEach((card) => {
       const wrapper = document.createElement("div");
       wrapper.className = whiteStyle
-        ? "bg-white text-slate-900 rounded-2xl p-2.5 shadow-xl space-y-1.5"
-        : "bg-[#0c1220] border border-slate-800 rounded-xl p-2 space-y-1.5";
+        ? "jb-paper-card rounded-2xl p-2.5 space-y-1.5"
+        : "jb-card-inset rounded-xl p-2 space-y-1.5";
 
       const header = document.createElement("div");
       header.className = "flex items-center justify-between";
-      header.innerHTML = `<span class="text-[11px] font-black ${whiteStyle ? "text-slate-700" : "text-amber-400"}">#${card.card_number}</span>`;
+      header.innerHTML = `<span class="text-[11px] font-black ${whiteStyle ? "text-slate-700" : "jb-text-gold"}">#${card.card_number}</span>`;
 
       if (roomState.status === "playing") {
         const bingoBtn = document.createElement("button");
@@ -702,10 +693,8 @@
                 : "bg-slate-100 text-slate-800"
             }`;
           } else {
-            cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center border ${
-              isMarked
-                ? "bg-emerald-500 text-slate-950 border-emerald-300 shadow"
-                : "bg-slate-800/80 text-slate-200 border-slate-700"
+            cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center tabular-nums ${
+              isMarked ? "jb-cell-marked" : "jb-cell-default"
             }`;
           }
 
@@ -836,14 +825,14 @@
   el("btn-prof-account").onclick = () => {
     el("prof-tab-account").classList.remove("hidden");
     el("prof-tab-history").classList.add("hidden");
-    el("btn-prof-account").className = "px-2.5 py-1 rounded-md bg-emerald-600 text-white";
-    el("btn-prof-history").className = "px-2.5 py-1 rounded-md text-slate-400";
+    el("btn-prof-account").setAttribute("data-active", "true");
+    el("btn-prof-history").setAttribute("data-active", "false");
   };
   el("btn-prof-history").onclick = () => {
     el("prof-tab-account").classList.add("hidden");
     el("prof-tab-history").classList.remove("hidden");
-    el("btn-prof-history").className = "px-2.5 py-1 rounded-md bg-emerald-600 text-white";
-    el("btn-prof-account").className = "px-2.5 py-1 rounded-md text-slate-400";
+    el("btn-prof-history").setAttribute("data-active", "true");
+    el("btn-prof-account").setAttribute("data-active", "false");
     loadProfileStats();
   };
   el("btn-copy-share").onclick = () => {
@@ -964,12 +953,12 @@
         for (let r = 0; r < 5; r++) {
           for (let c = 0; c < 5; c++) {
             const on = p.active(r, c);
-            cells += `<div class="w-3.5 h-3.5 rounded-sm ${on ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]" : "bg-slate-800"}"></div>`;
+            cells += `<div class="w-3.5 h-3.5 rounded-sm ${on ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]" : "jb-board-cell"}" style="${on ? "" : "border: 1px solid var(--jb-border-subtle);"}"></div>`;
           }
         }
         return `<div class="flex flex-col items-center gap-1.5">
-          <div class="text-[10px] font-bold text-slate-300">${p.label}</div>
-          <div class="grid grid-cols-5 gap-0.5 p-1.5 rounded-lg bg-[#0b111e] border border-slate-800">${cells}</div>
+          <div class="text-[10px] font-bold jb-text-secondary">${p.label}</div>
+          <div class="grid grid-cols-5 gap-0.5 p-1.5 rounded-lg jb-card-inset">${cells}</div>
         </div>`;
       })
       .join("");
