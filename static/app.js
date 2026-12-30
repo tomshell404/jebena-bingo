@@ -494,7 +494,7 @@
         btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.6)] cursor-not-allowed";
         btn.disabled = true;
       } else if (isClaimed) {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-900/30 border border-transparent text-slate-600 opacity-15 blur-[2px] pointer-events-none select-none cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-500/15 border border-slate-500/20 text-slate-400 opacity-30 blur-[1.5px] pointer-events-none select-none cursor-not-allowed";
         btn.disabled = true;
       } else {
         btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#11192c] hover:bg-emerald-600/80 border border-slate-800/90 text-slate-200 hover:text-white transition";
