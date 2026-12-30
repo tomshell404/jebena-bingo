@@ -132,7 +132,7 @@
 
   function switchTab(tab) {
     currentTab = tab;
-    ["home", "game", "wallet", "rank", "profile"].forEach((t) => {
+    ["home", "ticket", "wallet", "rank", "profile"].forEach((t) => {
       el(`view-${t}`).classList.toggle("hidden", t !== tab);
     });
     document.querySelectorAll(".nav-tab").forEach((btn) => {
@@ -335,8 +335,6 @@
   function handleWsMessage(data) {
     if (data.type === "room_state") {
       roomState = data;
-      if (data.status === "playing" && currentTab === "home") switchTab("game");
-      if (data.status === "waiting" && currentTab === "game") switchTab("home");
       renderAll();
     } else if (data.type === "card_claimed") {
       if (!roomState) return;
@@ -374,7 +372,6 @@
       lastSpokenBall = null;
       haptic("success");
       playAudioFile("/static/audio/game_started.mp3");
-      switchTab("game");
       renderAll();
     } else if (data.type === "ball_drawn") {
       if (!roomState) return;
@@ -445,16 +442,19 @@
 
   function renderStatus() {
     if (!roomState) return;
+    const isPlaying = roomState.status === "playing";
+    el("lobby-section").classList.toggle("hidden", isPlaying);
+    el("home-live-arena").classList.toggle("hidden", !isPlaying);
+
     const poolStr = Number(roomState.total_pool || 0).toFixed(2);
     el("ui-pool-amount").textContent = poolStr;
     el("ui-floating-pool").textContent = poolStr;
-    if (el("ui-game-floating-pool")) el("ui-game-floating-pool").textContent = poolStr;
     el("ui-cards-count").textContent = roomState.cards_count || 0;
     el("ui-my-cards-count").textContent = `${(roomState.my_cards || []).length} / 4`;
 
     el("ui-countdown-val").textContent = roomState.status === "countdown"
       ? formatTimer(roomState.countdown_left)
-      : (roomState.status === "playing" ? "LIVE" : "00:30");
+      : (isPlaying ? "LIVE" : "00:30");
 
     const statusBadge = {
       waiting: "⏳ Waiting",
@@ -464,11 +464,14 @@
     }[roomState.status] || roomState.status;
     el("ui-room-status").textContent = statusBadge;
 
-    // Game view top stats
+    // Home Live Arena & Ticket tab stats
     el("ui-g-round").textContent = `#${roomState.round_id || 1}`;
     el("ui-g-stake").textContent = Number(roomState.stake || 10).toFixed(2);
     el("ui-g-prize").textContent = poolStr;
     el("ui-g-balls").textContent = `${(roomState.drawn_balls || []).length}/75`;
+    el("t-balls").textContent = `${(roomState.drawn_balls || []).length}/75`;
+    el("t-prize").textContent = poolStr;
+    el("t-cards-count").textContent = (roomState.my_cards || []).length;
   }
 
   function renderLobbyGrid() {
@@ -484,13 +487,13 @@
       const isClaimed = claimedSet.has(i);
 
       if (isMine) {
-        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_10px_rgba(16,185,129,0.5)] cursor-default";
+        btn.className = "h-8 rounded-lg text-[11px] font-black bg-emerald-500 text-slate-950 shadow-[0_0_10px_rgba(16,185,129,0.5)] cursor-not-allowed";
         btn.disabled = true;
       } else if (isClaimed) {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#161f33] border border-slate-800/40 text-slate-500 opacity-35 blur-[1px] pointer-events-none select-none cursor-not-allowed";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-slate-700/40 border border-slate-700/30 text-slate-500 opacity-25 blur-[1px] pointer-events-none select-none cursor-not-allowed";
         btn.disabled = true;
       } else {
-        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#101829] hover:bg-emerald-600/80 border border-slate-800/80 text-slate-400 hover:text-white transition";
+        btn.className = "h-8 rounded-lg text-[11px] font-bold bg-[#101829] hover:bg-emerald-600/80 border border-slate-800/80 text-slate-300 hover:text-white transition";
         btn.onclick = () => {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ action: "claim_card", card_number: i }));
@@ -503,24 +506,23 @@
 
   function renderBalls() {
     const drawn = roomState.drawn_balls || [];
+    const labelText = roomState.last_ball ? `${roomState.last_letter}-${roomState.last_ball}` : "--";
     el("ui-g-balls").textContent = `${drawn.length}/75`;
-    el("current-ball-label").textContent =
-      roomState.last_ball ? `${roomState.last_letter}-${roomState.last_ball}` : "--";
+    el("current-ball-label").textContent = labelText;
+    el("t-balls").textContent = `${drawn.length}/75`;
+    el("t-current-ball").textContent = labelText;
 
-    const strip = el("recent-balls-strip");
-    strip.innerHTML = "";
-    drawn.slice(-6).reverse().forEach((b) => {
+    const stripHtml = drawn.slice(-8).reverse().map((b) => {
       const l = b <= 15 ? "B" : b <= 30 ? "I" : b <= 45 ? "N" : b <= 60 ? "G" : "O";
-      const pill = document.createElement("div");
-      pill.className = "w-8 h-8 rounded-full border-2 border-emerald-400 bg-emerald-500/20 text-white text-[9px] font-black flex items-center justify-center shrink-0";
-      pill.textContent = `${l}-${b}`;
-      strip.appendChild(pill);
-    });
+      return `<div class="w-8 h-8 rounded-full border-2 border-emerald-400 bg-emerald-500/20 text-white text-[9px] font-black flex items-center justify-center shrink-0">${l}-${b}</div>`;
+    }).join("");
+
+    el("recent-balls-strip").innerHTML = stripHtml;
+    el("t-recent-strip").innerHTML = stripHtml;
   }
 
-  function renderMasterBoard() {
-    const board = el("master-board-75");
-    board.innerHTML = "";
+  function renderMasterBoardInto(boardEl) {
+    boardEl.innerHTML = "";
     const drawnSet = new Set(roomState.drawn_balls || []);
     const lastBall = roomState.last_ball;
     const colColors = ["text-sky-400", "text-indigo-400", "text-purple-400", "text-emerald-400", "text-orange-400"];
@@ -537,29 +539,35 @@
         } else {
           cell.className = `py-0.5 rounded bg-[#0c1220] ${colColors[col]}`;
         }
-        board.appendChild(cell);
+        boardEl.appendChild(cell);
       }
     }
   }
 
-  function renderMyCards() {
-    const container = el("my-cards-container");
+  function renderMasterBoard() {
+    renderMasterBoardInto(el("master-board-75"));
+    renderMasterBoardInto(el("t-master-board-75"));
+  }
+
+  function renderMyCardsInto(container, whiteStyle = false) {
     const myCards = roomState.my_cards || [];
     const drawnSet = new Set(roomState.drawn_balls || []);
 
     if (myCards.length === 0) {
-      container.innerHTML = `<div class="text-xs text-slate-500 text-center py-6">No card selected for this round.</div>`;
+      container.innerHTML = `<div class="text-xs text-slate-500 text-center py-6">እስካሁን ካርቴላ አልገዙም (No card selected).</div>`;
       return;
     }
 
     container.innerHTML = "";
     myCards.forEach((card) => {
       const wrapper = document.createElement("div");
-      wrapper.className = "bg-[#0c1220] border border-slate-800 rounded-xl p-2 space-y-1.5";
+      wrapper.className = whiteStyle
+        ? "bg-white text-slate-900 rounded-2xl p-2.5 shadow-xl space-y-1.5"
+        : "bg-[#0c1220] border border-slate-800 rounded-xl p-2 space-y-1.5";
 
       const header = document.createElement("div");
       header.className = "flex items-center justify-between";
-      header.innerHTML = `<span class="text-[11px] font-black text-amber-400">#${card.card_number}</span>`;
+      header.innerHTML = `<span class="text-[11px] font-black ${whiteStyle ? "text-slate-700" : "text-amber-400"}">#${card.card_number}</span>`;
 
       if (roomState.status === "playing") {
         const bingoBtn = document.createElement("button");
@@ -599,11 +607,19 @@
           const isMarked = isFree || (autoDaub ? drawnSet.has(val) : manualMarked.has(markKey));
 
           cell.textContent = isFree ? "★" : val;
-          cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center border ${
-            isMarked
-              ? "bg-emerald-500 text-slate-950 border-emerald-300 shadow"
-              : "bg-slate-800/80 text-slate-200 border-slate-700"
-          }`;
+          if (whiteStyle) {
+            cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center ${
+              isMarked
+                ? "bg-slate-950 text-white shadow"
+                : "bg-slate-100 text-slate-800"
+            }`;
+          } else {
+            cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center border ${
+              isMarked
+                ? "bg-emerald-500 text-slate-950 border-emerald-300 shadow"
+                : "bg-slate-800/80 text-slate-200 border-slate-700"
+            }`;
+          }
 
           if (!isFree && !autoDaub) {
             cell.onclick = () => {
@@ -619,6 +635,11 @@
       wrapper.appendChild(gridEl);
       container.appendChild(wrapper);
     });
+  }
+
+  function renderMyCards() {
+    renderMyCardsInto(el("my-cards-container"), false);
+    renderMyCardsInto(el("t-my-cards-container"), true);
   }
 
   // Event Listeners
@@ -642,6 +663,12 @@
 
   el("btn-lang-am").onclick = () => setLanguage("am");
   el("btn-lang-en").onclick = () => setLanguage("en");
+
+  el("btn-toggle-ticket-board").onclick = () => {
+    const wrap = el("t-master-board-wrap");
+    const isHidden = wrap.classList.toggle("hidden");
+    el("t-board-arrow").textContent = isHidden ? "▼" : "▲";
+  };
 
   el("btn-daub-mode").onclick = () => {
     autoDaub = !autoDaub;
