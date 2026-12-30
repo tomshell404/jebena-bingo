@@ -165,15 +165,31 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
             assert state["type"] == "room_state"
             assert state["stake"] == 10
 
-            ws.send_json({"action": "claim_card", "card_number": 7})
-            # Drain until claim_card_result
-            got_result = False
-            for _ in range(5):
-                msg = ws.receive_json()
-                if msg.get("type") == "claim_card_result":
-                    assert msg["ok"] is True
-                    assert msg["card_number"] == 7
-                    assert msg["grid"][2][2] == "FREE"
-                    got_result = True
-                    break
-            assert got_result
+            # Test cards across 1-700 and max 4 cards limit + net prize after commission
+            def claim_and_wait(card_num: int):
+                ws.send_json({"action": "claim_card", "card_number": card_num})
+                claimed_evt = None
+                result_evt = None
+                for _ in range(15):
+                    msg = ws.receive_json()
+                    if msg.get("type") == "card_claimed":
+                        claimed_evt = msg
+                    if msg.get("type") == "claim_card_result":
+                        result_evt = msg
+                        break
+                assert result_evt is not None, "Did not receive claim_card_result"
+                return result_evt, claimed_evt
+
+            res1, evt1 = claim_and_wait(695)
+            assert res1["ok"] is True
+            assert res1["card_number"] == 695
+            assert res1["grid"][2][2] == "FREE"
+            assert evt1 is not None
+            assert evt1["total_pool"] < evt1["cards_count"] * 10
+
+            assert claim_and_wait(696)[0]["ok"] is True
+            assert claim_and_wait(697)[0]["ok"] is True
+            assert claim_and_wait(698)[0]["ok"] is True
+            res5, _ = claim_and_wait(699)
+            assert res5["ok"] is False
+            assert "4" in res5["message"]

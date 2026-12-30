@@ -22,6 +22,11 @@
       100% { transform: scale(1); }
     }
     .animate-pop { animation: popIn 0.28s ease-out; }
+    @keyframes slideUpTray {
+      0% { transform: translate(-50%, 100%); opacity: 0; }
+      100% { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .animate-tray { animation: slideUpTray 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
     .glow-ball {
       box-shadow: 0 0 22px rgba(34, 197, 94, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.35);
     }
@@ -125,7 +130,7 @@
         <div id="card-grid-700" class="grid grid-cols-10 gap-1"></div>
 
         <!-- Bottom-Up Selected Cards Rollup Tray -->
-        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-20 bg-[#0d1526]/95 backdrop-blur-md border border-emerald-500/40 rounded-t-2xl p-2.5 shadow-[0_-8px_30px_rgba(0,0,0,0.65)] animate-pop">
+        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-20 bg-[#0d1526]/95 backdrop-blur-md border border-emerald-500/40 rounded-t-2xl p-2.5 shadow-[0_-8px_30px_rgba(0,0,0,0.65)] animate-tray">
           <div class="flex items-center justify-between text-xs mb-2">
             <span class="font-bold text-slate-200">የመረጧቸው ካርቴላዎች: <b id="tray-cards-count" class="text-emerald-400">0</b></span>
             <span id="tray-total-stake" class="font-black text-emerald-400">0 ETB</span>
@@ -134,7 +139,7 @@
         </div>
 
         <!-- Floating Live Pool Pill -->
-        <div class="fixed bottom-20 right-4 z-25 w-20 h-20 rounded-full bg-[#0f1a2e]/95 border border-sky-400/50 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col items-center justify-center text-center pointer-events-none">
+        <div id="lobby-floating-live" class="fixed bottom-20 right-4 z-30 w-20 h-20 rounded-full bg-[#0f1a2e]/95 border border-sky-400/50 shadow-[0_0_24px_rgba(56,189,248,0.28)] flex flex-col items-center justify-center text-center pointer-events-none transition-all duration-200">
           <div class="text-[9px] font-black text-rose-400 flex items-center gap-1">
             <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span> LIVE
           </div>
@@ -640,6 +645,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

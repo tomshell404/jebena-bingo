@@ -81,8 +81,8 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "guide_text": (
             "📖 <b>እንዴት መጫወት እና ማሸነፍ ይቻላል?</b>\n\n"
             "1. ከታች <b>🎮 ጌም ይጫወቱ (PLAY)</b> የሚለውን ይጫኑ።\n"
-            "2. የሚፈልጉትን መደብ (10, 20, 50, 100 ETB) ይምረጡ።\n"
-            "3. ከ 1-100 ካርቴላ ይምረጡ (ካርዱ ወዲያውኑ ይያዛል)።\n"
+            "2. የጨዋታ መደብ: 10 ETB ብቻ።\n"
+            "3. ከ 1-700 ካርቴላ ይምረጡ (እስከ 4 ካርድ በዙር፤ ካርዱ ወዲያውኑ ይያዛል)።\n"
             "4. ቁጥሮች ሲወጡ አግድም፣ ቁልቁል፣ ሰያፍ ወይም 4 ማዕዘን ሲሞሉ <b>BINGO!</b> ይጫኑ!"
         ),
         "support_text": (
@@ -142,7 +142,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "app_waiting": "ተጫዋቾችን በመጠባበቅ ላይ...",
         "app_countdown": "ጨዋታው ሊጀመር ነው",
         "app_playing": "ጨዋታው በመካሄድ ላይ",
-        "app_pick_card": "ካርድ ይምረጡ (1 - 100)",
+        "app_pick_card": "ካርቴላ ይምረጡ (1 - 700)",
         "app_auto_daub": "ራስ-ሰር ምልክት",
         "app_manual_daub": "በእጅ ምልክት",
         "app_voice_on": "ድምጽ ክፍት",
@@ -229,8 +229,8 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "guide_text": (
             "📖 <b>How to Play & Win</b>\n\n"
             "1. Tap <b>🎮 Play Bingo (PLAY)</b>.\n"
-            "2. Choose a stake room (10, 20, 50, or 100 ETB).\n"
-            "3. Pick your lucky card (1–100).\n"
+            "2. Stake room: 10 ETB.\n"
+            "3. Pick up to 4 lucky cards (1–700).\n"
             "4. Complete any Row, Column, Diagonal, or Four Corners and tap <b>BINGO!</b>"
         ),
         "support_text": (
@@ -290,7 +290,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "app_waiting": "Waiting for players...",
         "app_countdown": "Starting in",
         "app_playing": "Game in Progress",
-        "app_pick_card": "Pick a Card (1 - 100)",
+        "app_pick_card": "Pick a Card (1 - 700)",
         "app_auto_daub": "Auto-Daub",
         "app_manual_daub": "Manual Tap",
         "app_voice_on": "Voice On",

@@ -479,5 +479,21 @@ class GameEngineManager:
     def get_room(self, stake: int) -> Optional[BingoRoom]:
         return self.rooms.get(stake)
 
+    async def refresh_commission(self) -> None:
+        async with async_session_factory() as session:
+            pct = await get_setting_float(
+                session, "house_commission_pct", settings.DEFAULT_HOUSE_COMMISSION_PCT
+            )
+        for room in self.rooms.values():
+            room.commission_pct = pct
+            await room.broadcast(
+                {
+                    "type": "pool_updated",
+                    "total_pool": room.net_prize_pool(),
+                    "cards_count": len(room.claimed_cards),
+                    "player_count": len({c["telegram_id"] for c in room.claimed_cards.values()}),
+                }
+            )
+
 
 game_manager = GameEngineManager()

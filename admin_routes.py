@@ -270,6 +270,7 @@ async def admin_update_settings(
                 session.add(SystemSetting(key=k, value=v))
         await session.commit()
 
+    await game_manager.refresh_commission()
     request.session["flash"] = "Settings updated."
     return RedirectResponse(url="/admin/settings", status_code=303)
 

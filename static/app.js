@@ -363,6 +363,12 @@
       roomState.total_pool = data.total_pool;
       renderLobbyGrid();
       renderStatus();
+    } else if (data.type === "pool_updated") {
+      if (!roomState) return;
+      roomState.total_pool = data.total_pool;
+      roomState.cards_count = data.cards_count;
+      roomState.player_count = data.player_count;
+      renderStatus();
     } else if (data.type === "claim_card_result") {
       if (!data.ok) {
         haptic("error");
@@ -537,15 +543,24 @@
   function renderLobbySelectedTray() {
     const tray = el("lobby-selected-tray");
     const container = el("lobby-selected-cards");
+    const livePill = el("lobby-floating-live");
     const myCards = roomState.my_cards || [];
     const isPlaying = roomState.status === "playing";
 
     if (myCards.length === 0 || isPlaying) {
       tray.classList.add("hidden");
+      if (livePill) {
+        livePill.classList.remove("bottom-56");
+        livePill.classList.add("bottom-20");
+      }
       return;
     }
 
     tray.classList.remove("hidden");
+    if (livePill) {
+      livePill.classList.remove("bottom-20");
+      livePill.classList.add("bottom-56");
+    }
     el("tray-cards-count").textContent = myCards.length;
     el("tray-total-stake").textContent = `${myCards.length * (roomState.stake || 10)} ETB`;
 
