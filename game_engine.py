@@ -319,22 +319,20 @@ class BingoRoom:
                     }
                 )
 
-                # Automatically check all active cards for a winner on every drawn ball
+                # Automatically check all active cards for winners on every drawn ball
                 drawn_set = set(current_balls)
-                auto_winner: Optional[Tuple[int, Dict[str, Any], str]] = None
+                auto_winners: list[Tuple[int, Dict[str, Any], str]] = []
                 async with self.lock:
                     if self.status != "playing":
                         return
                     for c_num, c_info in self.claimed_cards.items():
                         pat = check_bingo_win(c_info["grid"], drawn_set)
                         if pat is not None:
-                            auto_winner = (c_num, c_info, pat)
-                            break
+                            auto_winners.append((c_num, c_info, pat))
 
-                if auto_winner is not None:
-                    c_num, c_info, pat = auto_winner
+                if auto_winners:
                     await asyncio.sleep(0.6)
-                    await self._finalize_winner(c_num, c_info, pat)
+                    await self._finalize_winners(auto_winners)
                     return
 
                 await asyncio.sleep(settings.BALL_DRAW_INTERVAL_SECONDS)
@@ -358,9 +356,29 @@ class BingoRoom:
         except Exception as exc:
             print(f"[BingoRoom {self.stake}] Loop error: {exc}")
 
+    @staticmethod
+    def _mask_phone(raw_phone: str) -> str:
+        digits = "".join(ch for ch in (raw_phone or "") if ch.isdigit())
+        if digits.startswith("251") and len(digits) >= 12:
+            return f"+251{digits[3:5]}XXXX{digits[-2:]}"
+        if digits.startswith("0") and len(digits) >= 10:
+            return f"+251{digits[1:3]}XXXX{digits[-2:]}"
+        if len(digits) >= 9:
+            return f"+251{digits[:2]}XXXX{digits[-2:]}"
+        if len(raw_phone or "") >= 6:
+            return f"{raw_phone[:4]}XXXX{raw_phone[-2:]}"
+        return "+251XXXXXX"
+
     async def _finalize_winner(
         self, card_number: int, card_info: Dict[str, Any], pattern: str
     ) -> Optional[Dict[str, Any]]:
+        return await self._finalize_winners([(card_number, card_info, pattern)])
+
+    async def _finalize_winners(
+        self, winners_list: list[Tuple[int, Dict[str, Any], str]]
+    ) -> Optional[Dict[str, Any]]:
+        if not winners_list:
+            return None
         async with self.lock:
             if self.status != "playing":
                 return None
@@ -372,48 +390,67 @@ class BingoRoom:
                     session, "house_commission_pct", settings.DEFAULT_HOUSE_COMMISSION_PCT
                 )
                 commission = round(total_pool * (commission_pct / 100.0), 2)
-                prize = round(total_pool - commission, 2)
+                total_prize = round(total_pool - commission, 2)
+                per_winner_prize = round(total_prize / len(winners_list), 2)
 
-                winner = await session.scalar(select(User).where(User.id == card_info["user_id"]))
-                if winner:
-                    winner.main_balance = round(winner.main_balance + prize, 2)
-                    winner.withdrawable_balance = round(winner.withdrawable_balance + prize, 2)
-                    session.add(
-                        Transaction(
-                            user_id=winner.id,
-                            type="game_win",
-                            amount=prize,
-                            balance_type="main",
-                            status="completed",
-                            reference_id=f"round_{self.round_id}_win",
+                for c_num, c_info, _pat in winners_list:
+                    winner = await session.scalar(select(User).where(User.id == c_info["user_id"]))
+                    if winner:
+                        winner.main_balance = round(winner.main_balance + per_winner_prize, 2)
+                        winner.withdrawable_balance = round(
+                            winner.withdrawable_balance + per_winner_prize, 2
                         )
-                    )
+                        session.add(
+                            Transaction(
+                                user_id=winner.id,
+                                type="game_win",
+                                amount=per_winner_prize,
+                                balance_type="main",
+                                status="completed",
+                                reference_id=f"round_{self.round_id}_win_{c_num}",
+                            )
+                        )
 
+                first_c_num, first_c_info, first_pat = winners_list[0]
                 db_round = await session.scalar(select(GameRound).where(GameRound.id == self.round_id))
                 if db_round:
                     db_round.status = "finished"
-                    db_round.winner_user_id = card_info["user_id"]
-                    db_round.winner_card_number = card_number
-                    db_round.win_pattern = pattern
+                    db_round.winner_user_id = first_c_info["user_id"]
+                    db_round.winner_card_number = first_c_num
+                    db_round.win_pattern = first_pat
                     db_round.total_pool = total_pool
                     db_round.house_commission = commission
-                    db_round.prize_amount = prize
+                    db_round.prize_amount = total_prize
                     db_round.finished_at = utc_now()
 
                 await session.commit()
 
-            raw_phone = card_info.get("phone_number") or ""
-            masked_phone = (raw_phone[:4] + "XXXXXX") if len(raw_phone) >= 4 else "09XXXXXX"
+            winners_payload = [
+                {
+                    "telegram_id": c_info["telegram_id"],
+                    "player_name": c_info["player_name"],
+                    "player_phone": self._mask_phone(c_info.get("phone_number") or ""),
+                    "card_number": c_num,
+                    "pattern": pat,
+                    "prize": per_winner_prize,
+                    "grid": c_info["grid"],
+                }
+                for c_num, c_info, pat in winners_list
+            ]
+            first_w = winners_payload[0]
 
             self.winner_info = {
-                "telegram_id": card_info["telegram_id"],
-                "player_name": card_info["player_name"],
-                "player_phone": masked_phone,
-                "card_number": card_number,
-                "pattern": pattern,
-                "prize": prize,
+                "telegram_id": first_w["telegram_id"],
+                "player_name": first_w["player_name"],
+                "player_phone": first_w["player_phone"],
+                "card_number": first_w["card_number"],
+                "pattern": first_w["pattern"],
+                "prize": per_winner_prize,
+                "total_prize": total_prize,
                 "total_pool": total_pool,
-                "grid": card_info["grid"],
+                "winner_count": len(winners_payload),
+                "winners": winners_payload,
+                "grid": first_w["grid"],
                 "drawn_balls": list(self.drawn_balls),
             }
 

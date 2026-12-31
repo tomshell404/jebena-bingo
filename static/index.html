@@ -104,7 +104,7 @@
       </div>
 
       <!-- Lobby 1-700 Card Selection -->
-      <section id="lobby-section" class="relative space-y-2 pb-44">
+      <section id="lobby-section" class="relative space-y-2 pb-64">
         <div class="flex items-center justify-between text-xs">
           <div class="font-extrabold jb-text">
             <span id="lbl-pick-card">ካርቴላ ይምረጡ</span> (<span id="ui-stake-label">10</span> <span id="lbl-birr">ብር</span>)
@@ -698,14 +698,16 @@
         <div id="winner-card-grid" class="grid grid-cols-5 gap-1 text-xs font-extrabold"></div>
       </div>
 
-      <div>
+      <div id="winner-single-box">
         <div id="ui-winner-name" class="text-xl font-black jb-text">Player</div>
-        <div id="ui-winner-phone" class="text-xs jb-text-secondary font-bold mt-0.5">ስልክ: 09XXXXXX</div>
+        <div id="ui-winner-phone" class="text-xs jb-text-secondary font-bold mt-0.5">ስልክ: +251XXXXXX</div>
         <div id="ui-winner-card-num" class="text-xs jb-text-info font-black mt-0.5">አሸናፊ ካርቴላ: #0</div>
       </div>
 
+      <div id="winner-multi-list" class="hidden space-y-1.5 text-left max-h-40 overflow-y-auto"></div>
+
       <div class="jb-card-gold rounded-2xl px-4 py-2.5 inline-block min-w-[190px]">
-        <div class="text-[10px] jb-text-muted font-bold">የገንዘብ ሽልማት (PRIZE)</div>
+        <div id="ui-winner-prize-label" class="text-[10px] jb-text-muted font-bold">የገንዘብ ሽልማት (PRIZE)</div>
         <div id="ui-winner-prize" class="text-xl font-black jb-text-gold tabular-nums">0.00 ETB</div>
       </div>
 
@@ -728,7 +730,7 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=24"></script>
-  <script src="/static/app.js?v=24"></script>
+  <script src="/static/theme.js?v=25"></script>
+  <script src="/static/app.js?v=25"></script>
 </body>
 </html>

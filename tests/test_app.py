@@ -313,6 +313,10 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_pm_cfg = client.get("/api/payment-methods")
         assert "withdraw_registered_phone_only" in r_pm_cfg.json()
 
+        from game_engine import BingoRoom
+        assert BingoRoom._mask_phone("+251983154247") == "+25198XXXX47"
+        assert BingoRoom._mask_phone("0983154247") == "+25198XXXX47"
+
 
 def test_deposit_extraction_and_telebirr_html_parser():
     from deposit_verifier import extract_deposit_reference, parse_telebirr_receipt_html

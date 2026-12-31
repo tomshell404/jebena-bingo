@@ -524,11 +524,41 @@
   }
 
   function showWinnerModal(w) {
-    speakBingo(w.player_name);
-    el("ui-winner-name").textContent = w.player_name;
-    el("ui-winner-phone").textContent = `ስልክ: ${w.player_phone || "09XXXXXX"}`;
-    el("ui-winner-card-num").textContent = `አሸናፊ ካርቴላ: #${w.card_number}`;
-    el("ui-winner-prize").textContent = `${w.prize.toFixed(2)} ETB`;
+    const winners = Array.isArray(w.winners) && w.winners.length ? w.winners : [w];
+    const isMulti = winners.length > 1;
+    speakBingo(isMulti ? `${winners.length} winners` : w.player_name);
+
+    el("ui-winner-header").textContent = isMulti
+      ? `🏆 ${winners.length} አሸናፊዎች! (CO-WINNERS)`
+      : "አሸናፊ (WINNER)";
+
+    const singleBox = el("winner-single-box");
+    const multiList = el("winner-multi-list");
+    if (isMulti) {
+      singleBox.classList.add("hidden");
+      multiList.classList.remove("hidden");
+      multiList.innerHTML = winners
+        .map(
+          (item) => `<div class="jb-card-inset rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-black jb-text truncate">${item.player_name}</div>
+              <div class="text-[10px] jb-text-muted font-mono">${item.player_phone} • #${item.card_number}</div>
+            </div>
+            <div class="font-black jb-text-gold tabular-nums shrink-0">${Number(item.prize).toFixed(2)} ETB</div>
+          </div>`
+        )
+        .join("");
+      el("ui-winner-prize-label").textContent = `ጠቅላላ ሽልማት (${Number(w.total_prize || w.prize).toFixed(2)} ETB Split)`;
+      el("ui-winner-prize").textContent = `${Number(w.prize).toFixed(2)} ETB / ea`;
+    } else {
+      singleBox.classList.remove("hidden");
+      multiList.classList.add("hidden");
+      el("ui-winner-name").textContent = w.player_name;
+      el("ui-winner-phone").textContent = `ስልክ: ${w.player_phone || "+251XXXXXX"}`;
+      el("ui-winner-card-num").textContent = `አሸናፊ ካርቴላ: #${w.card_number}`;
+      el("ui-winner-prize-label").textContent = "የገንዘብ ሽልማት (PRIZE)";
+      el("ui-winner-prize").textContent = `${Number(w.prize).toFixed(2)} ETB`;
+    }
 
     const drawnSet = new Set(w.drawn_balls || (roomState ? roomState.drawn_balls : []));
     const gridEl = el("winner-card-grid");
@@ -855,9 +885,8 @@
   };
 
   el("btn-daub-mode").onclick = () => {
-    autoDaub = !autoDaub;
+    autoDaub = true;
     applyTranslations();
-    renderMyCards();
   };
 
   el("btn-voice-mode").onclick = () => {
