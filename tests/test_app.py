@@ -165,6 +165,61 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         )
         assert r_login_web.status_code == 200
 
+        # Ensure test user 888001 has enough balance via auto-verified deposit
+        from unittest.mock import AsyncMock, MagicMock
+        import deposit_verifier
+
+        unique_tid = f"DLV{secrets.token_hex(4).upper()}"
+        sample_html = f"""
+        <table>
+          <tr><td>Credited Party name</td><td>Feraol Girma Daba</td></tr>
+          <tr><td>Credited party account no</td><td>2519****6404</td></tr>
+          <tr><td>transaction status</td><td>Completed</td></tr>
+          <tr><th>Invoice No.</th><th>Payment date</th><th>Settled Amount</th></tr>
+          <tr><td>{unique_tid}</td><td>31-12-2026 14:44:43</td><td>50 Birr</td></tr>
+        </table>
+        """
+        mock_resp = MagicMock(
+            status_code=200,
+            text=sample_html,
+            content=sample_html.encode(),
+            headers={"content-type": "text/html"},
+        )
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value.get = AsyncMock(return_value=mock_resp)
+        monkeypatch.setattr(deposit_verifier.httpx, "AsyncClient", lambda *a, **kw: mock_client)
+
+        r_pm = client.get("/api/payment-methods")
+        assert r_pm.status_code == 200
+        methods = r_pm.json()["methods"]
+        assert list(methods.keys()) == ["telebirr", "cbe_birr"]
+        assert methods["telebirr"]["account"] == "0963236404"
+        assert methods["telebirr"]["name"] == "Feraol"
+        assert methods["cbe_birr"]["account"] == "0912616604"
+        assert methods["cbe_birr"]["name"] == "Firaol"
+
+        headers = {"X-Test-User": "888001"}
+        r1 = client.post(
+            "/api/wallet/deposit",
+            headers=headers,
+            json={"method": "telebirr", "amount": 50, "reference_id": unique_tid},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["auto_approved"] is True
+        assert r1.json()["status"] == "approved"
+
+        r2 = client.post(
+            "/api/wallet/deposit",
+            headers=headers,
+            json={
+                "method": "telebirr",
+                "amount": 50,
+                "reference_id": f"https://transactioninfo.ethiotelecom.et/receipt/{unique_tid}",
+            },
+        )
+        assert r2.status_code == 400
+        assert "already" in r2.json()["detail"].lower()
+
         with client.websocket_connect("/ws/10?test_user=888001") as ws:
             state = ws.receive_json()
             assert state["type"] == "room_state"
@@ -199,61 +254,37 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
             assert res5["ok"] is False
             assert "4" in res5["message"]
 
-        # Verify /api/payment-methods and auto-verified deposit + duplicate blocking
-        from unittest.mock import AsyncMock, MagicMock
-        import deposit_verifier
-
-        unique_tid = f"DLV{secrets.token_hex(4).upper()}"
-        sample_html = f"""
-        <table>
-          <tr><td>Credited Party name</td><td>Feraol Girma Daba</td></tr>
-          <tr><td>Credited party account no</td><td>2519****6404</td></tr>
-          <tr><td>transaction status</td><td>Completed</td></tr>
-          <tr><th>Invoice No.</th><th>Payment date</th><th>Settled Amount</th></tr>
-          <tr><td>{unique_tid}</td><td>31-12-2026 14:44:43</td><td>25 Birr</td></tr>
-        </table>
-        """
-        mock_resp = MagicMock(
-            status_code=200,
-            text=sample_html,
-            content=sample_html.encode(),
-            headers={"content-type": "text/html"},
+        # Simulate portal ConnectTimeout with full English TeleBirr SMS -> must auto-approve via SMS
+        import httpx
+        unique_tid_sms = f"DLV{secrets.token_hex(4).upper()}"
+        mock_timeout_client = AsyncMock()
+        mock_timeout_client.__aenter__.return_value.get = AsyncMock(
+            side_effect=httpx.ConnectTimeout("timed out")
         )
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value.get = AsyncMock(return_value=mock_resp)
-        monkeypatch.setattr(deposit_verifier.httpx, "AsyncClient", lambda *a, **kw: mock_client)
+        monkeypatch.setattr(deposit_verifier.httpx, "AsyncClient", lambda *a, **kw: mock_timeout_client)
 
-        r_pm = client.get("/api/payment-methods")
-        assert r_pm.status_code == 200
-        methods = r_pm.json()["methods"]
-        assert list(methods.keys()) == ["telebirr", "cbe_birr"]
-        assert methods["telebirr"]["account"] == "0963236404"
-        assert methods["telebirr"]["name"] == "Feraol"
-        assert methods["cbe_birr"]["account"] == "0912616604"
-        assert methods["cbe_birr"]["name"] == "Firaol"
-
-        headers = {"X-Test-User": "888001"}
-        r1 = client.post(
+        eng_sms = (
+            f"Dear Biruk You have transferred ETB 20.00 to Feraol Girma (2519****6404) "
+            f"on 31/12/2026 19:50:30. Your transaction number is {unique_tid_sms}. "
+            f"https://transactioninfo.ethiotelecom.et/receipt/{unique_tid_sms}."
+        )
+        r_sms = client.post(
             "/api/wallet/deposit",
             headers=headers,
-            json={"method": "telebirr", "amount": 25, "reference_id": unique_tid},
+            json={"method": "telebirr", "amount": 20, "reference_id": eng_sms},
         )
-        assert r1.status_code == 200
-        body1 = r1.json()
-        assert body1["auto_approved"] is True
-        assert body1["status"] == "approved"
+        assert r_sms.status_code == 200
+        assert r_sms.json()["auto_approved"] is True
+        assert r_sms.json()["status"] == "approved"
 
-        r2 = client.post(
+        # Duplicate SMS must be blocked
+        r_sms_dup = client.post(
             "/api/wallet/deposit",
             headers=headers,
-            json={
-                "method": "telebirr",
-                "amount": 25,
-                "reference_id": f"https://transactioninfo.ethiotelecom.et/receipt/{unique_tid}",
-            },
+            json={"method": "telebirr", "amount": 20, "reference_id": eng_sms},
         )
-        assert r2.status_code == 400
-        assert "already" in r2.json()["detail"].lower()
+        assert r_sms_dup.status_code == 400
+        assert "already" in r_sms_dup.json()["detail"].lower()
 
 
 def test_deposit_extraction_and_telebirr_html_parser():
@@ -319,7 +350,7 @@ def test_deposit_extraction_and_telebirr_html_parser():
 
     # 6. SMS pre-validation catches amount mismatch (e.g. 50 entered for 10 ETB SMS)
     from deposit_verifier import _prevalidate_sms_if_present
-    assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", 10.0) is None
-    assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", 50.0) is not None
-    assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", 100.0) is None
-    assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", 50.0) is not None
+    assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", "0963236404", 10.0) is None
+    assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", "0963236404", 50.0) is not None
+    assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", "0912616604", 100.0) is None
+    assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", "0912616604", 50.0) is not None

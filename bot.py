@@ -612,22 +612,39 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
         pass
 
     if not result.get("ok"):
+        err_code = result.get("error_code")
+        txn_id = result.get("txn_id", "")
+        if err_code == "duplicate":
+            err_msg = (
+                f"❌ ይህ የክፍያ መለያ ቁጥር (<code>{txn_id}</code>) ከዚህ በፊት ጥቅም ላይ ውሏል። እባክዎ አዲስ ክፍያ ይፈጽሙ።"
+                if lang == "am"
+                else f"❌ This Transaction ID (<code>{txn_id}</code>) has already been used. Please make a new payment."
+            )
+        else:
+            err_msg = f"❌ {result.get('error', 'Deposit verification failed.')}"
         await message.answer(
-            f"❌ {result.get('error', 'Deposit verification failed.')}",
+            err_msg,
             reply_markup=main_menu_keyboard(lang),
+            parse_mode="HTML",
         )
         return
 
-    if result.get("auto_approved"):
-        await message.answer(
-            f"✅ {result.get('message')}",
-            reply_markup=main_menu_keyboard(lang),
-        )
-    else:
-        await message.answer(
-            t(lang, "deposit_submitted", amount=amount),
-            reply_markup=main_menu_keyboard(lang),
-        )
+    new_bal = float(result.get("main_balance", user.main_balance))
+    txn_id = result.get("txn_id", "")
+    success_msg = (
+        f"✅ <b>{amount:.2f} ብር በተሳካ ሁኔታ ወደ ሂሳብዎ ገብቷል!</b>\n"
+        f"🔖 Transaction ID: <code>{txn_id}</code>\n"
+        f"💰 አዲሱ ዋና ሂሳብዎ: <b>{new_bal:.2f} ብር</b>"
+        if lang == "am"
+        else f"✅ <b>{amount:.2f} ETB verified & added to your Main Wallet!</b>\n"
+        f"🔖 Transaction ID: <code>{txn_id}</code>\n"
+        f"💰 New Main Balance: <b>{new_bal:.2f} ETB</b>"
+    )
+    await message.answer(
+        success_msg,
+        reply_markup=main_menu_keyboard(lang),
+        parse_mode="HTML",
+    )
 
 
 # ==========================================

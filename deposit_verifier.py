@@ -95,6 +95,7 @@ def extract_deposit_reference(
     # Try extracting Transaction ID from SMS text
     sms_patterns = [
         r"ቁጥርዎ\s+([A-Za-z0-9]{6,24})",
+        r"transaction\s*number\s*is\s*([A-Za-z0-9]{6,24})",
         r"(?:Txn\s*ID|Transaction\s*(?:ID|No\.?)|Invoice\s*No\.?|Order\s*ID)\s*[:#]?\s*([A-Za-z0-9]{6,24})",
     ]
     for pat in sms_patterns:
@@ -116,44 +117,102 @@ def extract_deposit_reference(
     return txn_id, None, None
 
 
+def _extract_sms_amount(text: str, method: str) -> Optional[float]:
+    lower = text.lower()
+    if method == "telebirr":
+        patterns = [
+            r"transferred\s*(?:etb|birr)\s*([0-9,]+(?:\.[0-9]+)?)",
+            r"([0-9,]+(?:\.[0-9]+)?)\s*(?:ብር|birr|etb)\s*(?:በ|on)?",
+        ]
+    else:
+        patterns = [
+            r"sent\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:br\.?|birr|etb)",
+        ]
+    for pat in patterns:
+        m = re.search(pat, lower)
+        if m:
+            return float(m.group(1).replace(",", ""))
+    return None
+
+
 def _prevalidate_sms_if_present(
     raw_text: str,
     method: str,
     expected_name: str,
+    expected_number: str,
     expected_amount: float,
 ) -> Optional[str]:
     """
-    If the user pasted a full TeleBirr or CBE Birr SMS, verify recipient name and amount
-    from the SMS text immediately before/regardless of portal reachability.
-    Returns an error string if a clear mismatch is detected, otherwise None.
+    If the user pasted a full TeleBirr or CBE Birr SMS, verify recipient name, account,
+    and amount from the SMS text immediately.
     """
     text = (raw_text or "").strip()
     lower = text.lower()
-    # Only run SMS checks when it looks like a multi-word SMS, not a bare Txn ID or URL
     if len(text.split()) < 4:
         return None
 
-    if method == "telebirr" and ("ብር" in text or "telebirr" in lower or "ቴሌብር" in text):
-        m_amt = re.search(r"([0-9,]+(?:\.[0-9]+)?)\s*(?:ብር|birr|etb)\s*(?:በ|on)?", lower)
-        if m_amt:
-            sms_amt = float(m_amt.group(1).replace(",", ""))
-            if abs(sms_amt - float(expected_amount)) > 0.01:
-                return f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
-        exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
-        if exp_name_clean and ("ውድ" in text or "dear" in lower) and exp_name_clean not in lower:
-            return f"Recipient name in SMS does not match '{expected_name}'."
+    exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+    digits = re.sub(r"\D+", "", expected_number or "")
+    last4 = digits[-4:] if len(digits) >= 4 else digits
+
+    if method == "telebirr" and ("ብር" in text or "telebirr" in lower or "ቴሌብር" in text or "transferred etb" in lower):
+        sms_amt = _extract_sms_amount(text, "telebirr")
+        if sms_amt is not None and abs(sms_amt - float(expected_amount)) > 0.01:
+            return f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
+        if exp_name_clean:
+            if " to " in lower or "ውድ" in text or "dear" in lower:
+                if exp_name_clean not in lower:
+                    return f"Recipient name in SMS does not match '{expected_name}'."
+        if last4:
+            m_rec_acct = re.search(r"to\s+[^(\n]+\([^)]*\*+(\d{4})\)", lower)
+            if m_rec_acct and m_rec_acct.group(1) != last4:
+                return f"Recipient account in SMS does not match *{last4}."
 
     if method == "cbe_birr" and ("sent" in lower or "txn id" in lower or "cbebirr" in lower):
-        m_amt = re.search(r"sent\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:br\.?|birr|etb)", lower)
-        if m_amt:
-            sms_amt = float(m_amt.group(1).replace(",", ""))
-            if abs(sms_amt - float(expected_amount)) > 0.01:
-                return f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
-        exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+        sms_amt = _extract_sms_amount(text, "cbe_birr")
+        if sms_amt is not None and abs(sms_amt - float(expected_amount)) > 0.01:
+            return f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
         if exp_name_clean and " to " in lower and exp_name_clean not in lower:
             return f"Recipient name in SMS does not match '{expected_name}'."
 
     return None
+
+
+def _verify_sms_strict(
+    raw_text: str,
+    method: str,
+    expected_name: str,
+    expected_number: str,
+    expected_amount: float,
+) -> Tuple[bool, str]:
+    """
+    Full SMS-level verification used when the external receipt portal times out
+    (e.g., cloud host IP blocked by Ethio Telecom / CBE).
+    """
+    text = (raw_text or "").strip()
+    lower = text.lower()
+    if len(text.split()) < 6:
+        return False, "Receipt portal is currently unreachable. Please paste the full TeleBirr/CBE Birr SMS confirmation message."
+
+    sms_amt = _extract_sms_amount(text, method)
+    if sms_amt is None:
+        return False, "Could not read the payment amount from your SMS. Please paste the full confirmation SMS."
+    if abs(sms_amt - float(expected_amount)) > 0.01:
+        return False, f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
+
+    exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+    if exp_name_clean and exp_name_clean not in lower:
+        return False, f"Recipient name in SMS does not match '{expected_name}'."
+
+    if method == "telebirr":
+        digits = re.sub(r"\D+", "", expected_number or "")
+        last4 = digits[-4:] if len(digits) >= 4 else digits
+        if last4:
+            m_rec_acct = re.search(r"to\s+[^(\n]+\([^)]*\*+(\d{4})\)", lower)
+            if m_rec_acct and m_rec_acct.group(1) != last4:
+                return False, f"Recipient account in SMS does not match *{last4}."
+
+    return True, "Auto-verified via SMS confirmation"
 
 
 def _html_to_text(html_body: str) -> str:
@@ -314,14 +373,19 @@ async def verify_and_record_deposit(
             )
         )
         if dup_res.scalar_one_or_none() is not None:
-            return {"ok": False, "error": f"Transaction ID {txn_id} has already been used or is pending."}
+            return {
+                "ok": False,
+                "error_code": "duplicate",
+                "txn_id": txn_id,
+                "error": f"Transaction ID {txn_id} has already been used.",
+            }
 
         expected_name = tb_name if method_norm == "telebirr" else cb_name
         expected_number = tb_number if method_norm == "telebirr" else cb_number
 
-        sms_err = _prevalidate_sms_if_present(raw_reference, method_norm, expected_name, amount)
+        sms_err = _prevalidate_sms_if_present(raw_reference, method_norm, expected_name, expected_number, amount)
         if sms_err:
-            return {"ok": False, "error": sms_err}
+            return {"ok": False, "error_code": "mismatch", "error": sms_err}
 
         if receipt_url:
             target_url = receipt_url
@@ -365,9 +429,18 @@ async def verify_and_record_deposit(
             verify_reason = f"Portal unreachable: {type(exc).__name__}"
 
         if portal_reachable and not verify_ok:
-            return {"ok": False, "error": verify_reason}
+            return {"ok": False, "error_code": "mismatch", "error": verify_reason}
 
-        if portal_reachable and verify_ok:
+        if not portal_reachable:
+            sms_ok, sms_reason = _verify_sms_strict(
+                raw_reference, method_norm, expected_name, expected_number, amount
+            )
+            if not sms_ok:
+                return {"ok": False, "error_code": "unverified", "error": sms_reason}
+            verify_ok = True
+            verify_reason = sms_reason
+
+        if verify_ok:
             tx = Transaction(
                 user_id=user.id,
                 type="deposit",
@@ -417,7 +490,8 @@ async def verify_and_record_deposit(
                             f"👤 User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
                             f"💰 Amount: <b>{amount:.2f} ETB</b>\n"
                             f"💳 Method: <b>{method_norm.upper()}</b>\n"
-                            f"🔖 Txn ID: <code>{txn_id}</code>",
+                            f"🔖 Txn ID: <code>{txn_id}</code>\n"
+                            f"📝 Note: {verify_reason}",
                             parse_mode="HTML",
                         )
                     except Exception:
@@ -432,56 +506,6 @@ async def verify_and_record_deposit(
                 "main_balance": user.main_balance,
                 "message": f"Deposit of {amount:.2f} ETB verified & credited! Txn ID: {txn_id}",
             }
-
-        # Receipt portal unreachable -> fallback to pending admin review
-        tx = Transaction(
-            user_id=user.id,
-            type="deposit",
-            amount=round(amount, 2),
-            balance_type="main",
-            method=method_norm,
-            reference_id=txn_id,
-            status="pending",
-            admin_note=verify_reason or "Receipt portal unreachable; awaiting manual review",
-        )
-        session.add(tx)
-        await session.commit()
-        await session.refresh(tx)
-
-        if bot:
-            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-            kb = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
-                        InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
-                    ]
-                ]
-            )
-            for admin_id in settings.admin_id_list:
-                try:
-                    await bot.send_message(
-                        admin_id,
-                        f"💰 <b>New Deposit Request #{tx.id}</b>\n"
-                        f"👤 User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
-                        f"💵 Amount: <b>{amount:.2f} ETB</b>\n"
-                        f"💳 Method: <b>{method_norm.upper()}</b>\n"
-                        f"🔖 Txn ID: <code>{txn_id}</code>",
-                        reply_markup=kb,
-                        parse_mode="HTML",
-                    )
-                except Exception:
-                    pass
-
-        return {
-            "ok": True,
-            "auto_approved": False,
-            "status": "pending",
-            "tx_id": tx.id,
-            "txn_id": txn_id,
-            "main_balance": user.main_balance,
-            "message": f"Deposit #{tx.id} submitted for review (Txn ID: {txn_id}).",
-        }
 
 
 async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tuple[bool, str]:
