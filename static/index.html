@@ -321,11 +321,14 @@
           <div id="p-avatar-letter" class="w-12 h-12 rounded-full bg-gradient-to-br from-emerald-500 to-amber-400 text-slate-950 font-black text-xl flex items-center justify-center shrink-0">
             P
           </div>
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <div class="text-sm font-black jb-text truncate" id="p-name">Player</div>
             <div class="text-xs jb-text-secondary font-mono" id="p-phone">-</div>
             <div class="text-[10px] jb-text-muted font-mono">ID: #<span id="p-tgid">-</span></div>
           </div>
+          <button type="button" id="btn-open-edit-name" class="jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0">
+            ✏️ Edit
+          </button>
         </div>
 
         <!-- Appearance / Theme Switch (3-State) -->
@@ -581,6 +584,24 @@
     </div>
   </div>
 
+  <!-- Edit Name Modal -->
+  <div id="modal-edit-name" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
+      <div class="flex justify-between items-center">
+        <h3 class="text-sm font-black jb-text">✏️ ስም አስተካክል (Edit Name)</h3>
+        <button onclick="document.getElementById('modal-edit-name').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
+      </div>
+      <form id="form-edit-name" class="space-y-2.5">
+        <div>
+          <label class="jb-text-muted">ሙሉ ስም (Full Name)</label>
+          <input id="edit-name-input" type="text" required minlength="2" maxlength="64" placeholder="Enter your name" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        </div>
+        <div id="edit-name-feedback" role="alert" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
+        <button id="btn-save-name" type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl">አስቀምጥ (Save)</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Change Password Modal -->
   <div id="modal-chpass" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
     <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs">
@@ -679,7 +700,7 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=19"></script>
-  <script src="/static/app.js?v=19"></script>
+  <script src="/static/theme.js?v=20"></script>
+  <script src="/static/app.js?v=20"></script>
 </body>
 </html>

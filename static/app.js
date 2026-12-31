@@ -1016,6 +1016,44 @@
     loadUser();
   };
 
+  el("btn-open-edit-name").onclick = () => {
+    const fb = el("edit-name-feedback");
+    if (fb) {
+      fb.classList.add("hidden");
+      fb.textContent = "";
+    }
+    el("edit-name-input").value = (el("p-name").textContent || "").trim();
+    el("modal-edit-name").classList.remove("hidden");
+    setTimeout(() => el("edit-name-input").focus(), 50);
+  };
+  el("form-edit-name").onsubmit = async (e) => {
+    e.preventDefault();
+    const fb = el("edit-name-feedback");
+    const btn = el("btn-save-name");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/profile/name", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ full_name: el("edit-name-input").value }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (fb) {
+          fb.textContent = `❌ ${data.detail || "Failed to update name"}`;
+          fb.className = "rounded-xl px-3 py-2 text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/40";
+          fb.classList.remove("hidden");
+        }
+        return;
+      }
+      el("modal-edit-name").classList.add("hidden");
+      showToast("✅ Name updated!", false);
+      loadUser();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
   el("btn-open-chpass").onclick = () => el("modal-chpass").classList.remove("hidden");
   el("form-chpass").onsubmit = async (e) => {
     e.preventDefault();

@@ -544,6 +544,34 @@ async def api_promo_redeem(
         return {"ok": True, "amount": promo.amount, "bonus_balance": db_user.bonus_balance}
 
 
+class UpdateProfileNamePayload(BaseModel):
+    full_name: str
+
+
+@app.post("/api/profile/name")
+async def api_update_profile_name(
+    payload: UpdateProfileNamePayload,
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    cleaned_name = " ".join((payload.full_name or "").split())
+    if len(cleaned_name) < 2 or len(cleaned_name) > 64:
+        raise HTTPException(status_code=400, detail="Name must be between 2 and 64 characters.")
+
+    async with async_session_factory() as session:
+        db_user = await session.scalar(select(User).where(User.id == user.id))
+        if db_user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        db_user.full_name = cleaned_name
+        await session.commit()
+
+    return {"ok": True, "full_name": cleaned_name}
+
+
 class ChangePasswordPayload(BaseModel):
     current_password: str
     new_password: str

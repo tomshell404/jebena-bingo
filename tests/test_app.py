@@ -291,6 +291,15 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         assert r_rej.status_code == 200
         assert unique_tid_sms in r_rej.text
 
+        # Profile name update endpoint
+        r_bad_name = client.post("/api/profile/name", headers=headers, json={"full_name": "A"})
+        assert r_bad_name.status_code == 400
+        r_good_name = client.post("/api/profile/name", headers=headers, json={"full_name": "Abebe Kebede"})
+        assert r_good_name.status_code == 200
+        assert r_good_name.json()["full_name"] == "Abebe Kebede"
+        r_me_after = client.get("/api/me", headers=headers)
+        assert r_me_after.json()["full_name"] == "Abebe Kebede"
+
 
 def test_deposit_extraction_and_telebirr_html_parser():
     from deposit_verifier import extract_deposit_reference, parse_telebirr_receipt_html
