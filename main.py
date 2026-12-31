@@ -17,6 +17,7 @@ from admin_routes import admin_router
 from bot import create_bot_and_dispatcher
 from config import STATIC_DIR, settings
 from database import async_session_factory, init_db
+from deposit_verifier import verify_and_record_deposit
 from game_engine import game_manager
 from i18n import SUPPORTED_LANGUAGES, TRANSLATIONS
 from models import GameCard, GameRound, PromoCode, PromoRedemption, Transaction, User
@@ -379,18 +380,13 @@ async def api_payment_methods():
             "methods": {
                 "telebirr": {
                     "label": "TeleBirr",
-                    "account": await get_setting_str(session, "telebirr_number", "+251911000000"),
-                    "name": await get_setting_str(session, "telebirr_name", "Jebena Bingo Agent"),
+                    "account": await get_setting_str(session, "telebirr_number", "0963236404"),
+                    "name": await get_setting_str(session, "telebirr_name", "Feraol"),
                 },
                 "cbe_birr": {
                     "label": "CBE Birr",
-                    "account": await get_setting_str(session, "cbe_birr_number", "+251911000001"),
-                    "name": await get_setting_str(session, "cbe_birr_name", "Jebena Bingo CBE Birr"),
-                },
-                "cbe": {
-                    "label": "CBE",
-                    "account": await get_setting_str(session, "cbe_account", "1000123456789"),
-                    "name": await get_setting_str(session, "cbe_name", "Jebena Bingo PLC"),
+                    "account": await get_setting_str(session, "cbe_birr_number", "0912616604"),
+                    "name": await get_setting_str(session, "cbe_birr_name", "Firaol"),
                 },
             },
         }
@@ -416,49 +412,17 @@ async def api_wallet_deposit(
     if not ref:
         raise HTTPException(status_code=400, detail="Please enter payment reference or SMS.")
 
-    async with async_session_factory() as session:
-        min_dep = await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB)
-        if payload.amount < min_dep:
-            raise HTTPException(status_code=400, detail=f"Minimum deposit is {min_dep:.0f} ETB.")
-        tx = Transaction(
-            user_id=user.id,
-            type="deposit",
-            amount=round(payload.amount, 2),
-            balance_type="main",
-            method=payload.method,
-            reference_id=ref,
-            status="pending",
-        )
-        session.add(tx)
-        await session.commit()
-        await session.refresh(tx)
-
     bot = getattr(app.state, "bot", None)
-    if bot is not None:
-        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-        kb_rows = [
-            [
-                InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
-                InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
-            ]
-        ]
-        if ref.startswith(("http://", "https://")):
-            kb_rows.insert(0, [InlineKeyboardButton(text="🔗 Open Receipt Link", url=ref)])
-        admin_kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
-        admin_msg = (
-            f"💰 <b>New Deposit Request #{tx.id}</b>\n"
-            f"User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
-            f"Method: <b>{payload.method.upper()}</b>\n"
-            f"Amount: <b>{payload.amount:.2f} ETB</b>\n"
-            f"Ref/SMS: <code>{ref}</code>"
-        )
-        for admin_id in settings.admin_id_list:
-            try:
-                await bot.send_message(admin_id, admin_msg, reply_markup=admin_kb, parse_mode="HTML")
-            except Exception:
-                pass
-
-    return {"ok": True, "tx_id": tx.id}
+    result = await verify_and_record_deposit(
+        user_id=user.id,
+        method=payload.method,
+        amount=payload.amount,
+        raw_reference=ref,
+        bot=bot,
+    )
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Deposit verification failed."))
+    return result
 
 
 class WebWithdrawPayload(BaseModel):

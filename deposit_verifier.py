@@ -1,0 +1,430 @@
+"""
+Automatic Deposit Receipt Verification for TeleBirr & CBE Birr.
+Extracts Transaction IDs / receipt links from SMS or direct inputs, blocks duplicates,
+fetches official receipts from admin-configured domains, and auto-credits verified deposits.
+"""
+from __future__ import annotations
+
+import html as html_lib
+import io
+import re
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+from pypdf import PdfReader
+from sqlalchemy import func, select
+
+from config import settings
+from database import async_session_factory
+from models import Transaction, User
+from transactions_service import get_setting_float, get_setting_str
+
+
+def normalize_phone_251(phone: str) -> str:
+    digits = re.sub(r"\D+", "", phone or "")
+    if digits.startswith("251") and len(digits) >= 12:
+        return digits[:12]
+    if digits.startswith("0") and len(digits) == 10:
+        return "251" + digits[1:]
+    if len(digits) == 9 and digits.startswith("9"):
+        return "251" + digits
+    return digits
+
+
+def _normalize_host(url: str) -> str:
+    try:
+        host = urlparse(url.strip()).netloc.lower()
+        return host[4:] if host.startswith("www.") else host
+    except Exception:
+        return ""
+
+
+def extract_deposit_reference(
+    raw_text: str,
+    method: str,
+    telebirr_base_url: str,
+    cbebirr_base_url: str,
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """
+    Parse user input (full SMS, receipt URL, or Transaction ID).
+    Returns: (txn_id, receipt_url, error_message)
+    """
+    text = (raw_text or "").strip()
+    if not text:
+        return None, None, "Please enter a Transaction ID, receipt link, or SMS."
+
+    expected_base = telebirr_base_url if method == "telebirr" else cbebirr_base_url
+    expected_host = _normalize_host(expected_base)
+
+    urls = re.findall(r"https?://[^\s<>\"']+", text, flags=re.IGNORECASE)
+    matched_url: Optional[str] = None
+    suspicious_urls: list[str] = []
+
+    for u in urls:
+        u_clean = u.rstrip(".,;)")
+        u_host = _normalize_host(u_clean)
+        if expected_host and u_host == expected_host:
+            matched_url = u_clean
+            break
+        suspicious_urls.append(u_clean)
+
+    txn_id: Optional[str] = None
+    if matched_url:
+        parsed = urlparse(matched_url)
+        if method == "telebirr":
+            m = re.search(r"/receipt/([A-Za-z0-9_-]{6,32})", parsed.path, flags=re.IGNORECASE)
+            if m:
+                txn_id = m.group(1).upper()
+        else:
+            qs = parse_qs(parsed.query)
+            tid_vals = qs.get("TID") or qs.get("tid") or qs.get("id")
+            if tid_vals:
+                txn_id = tid_vals[0].strip().upper()
+        if not txn_id:
+            return None, matched_url, "Could not extract Transaction ID from the receipt link."
+        return txn_id, matched_url, None
+
+    # If the user pasted a receipt URL from a wrong/untrusted domain (and no valid receipt URL matched)
+    if suspicious_urls:
+        for su in suspicious_urls:
+            lower_su = su.lower()
+            if "receipt" in lower_su or "tid=" in lower_su or "ethiotelecom" in lower_su or "cbe.com.et" in lower_su:
+                return None, None, f"Receipt URL domain does not match configured {method.replace('_', ' ').title()} portal ({expected_host})."
+
+    # Try extracting Transaction ID from SMS text
+    sms_patterns = [
+        r"ቁጥርዎ\s+([A-Za-z0-9]{6,24})",
+        r"(?:Txn\s*ID|Transaction\s*(?:ID|No\.?)|Invoice\s*No\.?|Order\s*ID)\s*[:#]?\s*([A-Za-z0-9]{6,24})",
+    ]
+    for pat in sms_patterns:
+        m = re.search(pat, text, flags=re.IGNORECASE)
+        if m:
+            txn_id = m.group(1).strip().upper()
+            break
+
+    if not txn_id:
+        # Direct Transaction ID input (single token)
+        if re.fullmatch(r"[A-Za-z0-9_-]{6,32}", text):
+            txn_id = text.upper()
+        elif suspicious_urls:
+            return None, None, f"Receipt URL domain does not match configured {method.replace('_', ' ').title()} portal ({expected_host})."
+
+    if not txn_id:
+        return None, None, "Could not find a valid Transaction ID in your input."
+
+    return txn_id, None, None
+
+
+def _html_to_text(html_body: str) -> str:
+    cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html_body, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+    cleaned = html_lib.unescape(cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def parse_telebirr_receipt_html(
+    html_body: str,
+    expected_txn_id: str,
+    expected_name: str,
+    expected_number: str,
+    expected_amount: float,
+) -> Tuple[bool, str]:
+    text = _html_to_text(html_body)
+    lower = text.lower()
+
+    if not text or len(text) < 40:
+        return False, "Empty or invalid TeleBirr receipt response."
+
+    if expected_txn_id.lower() not in lower:
+        return False, f"Transaction ID {expected_txn_id} was not found on the TeleBirr receipt."
+
+    # Verify status is Completed
+    if not re.search(r"transaction\s*status\s*completed", lower):
+        if "completed" not in lower:
+            return False, "TeleBirr transaction status is not Completed."
+
+    # Verify recipient name (e.g., "Feraol" matches "Feraol Girma Daba")
+    exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+    if exp_name_clean and exp_name_clean not in lower:
+        return False, f"Recipient name on TeleBirr receipt does not match '{expected_name}'."
+
+    # Verify recipient account last 4 digits (e.g., 2519****6404)
+    digits = re.sub(r"\D+", "", expected_number or "")
+    last4 = digits[-4:] if len(digits) >= 4 else digits
+    if last4:
+        acct_match = re.search(r"credited\s*party\s*account\s*no\s*([^\s]+)", lower)
+        if acct_match:
+            if last4 not in acct_match.group(1):
+                return False, f"Recipient account on TeleBirr receipt does not match *{last4}."
+        elif last4 not in lower:
+            return False, f"Recipient account *{last4} not found on TeleBirr receipt."
+
+    # Verify Settled Amount
+    amt_match = re.search(r"settled\s*amount\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:birr|etb)?", lower)
+    if not amt_match:
+        # Fallback: look after invoice no / payment date
+        amt_match = re.search(
+            rf"{re.escape(expected_txn_id.lower())}\s+[0-9-]{{8,12}}\s+[0-9:]{{5,8}}\s+([0-9,]+(?:\.[0-9]+)?)\s*(?:birr|etb)",
+            lower,
+        )
+    if not amt_match:
+        return False, "Could not read Settled Amount from TeleBirr receipt."
+
+    settled_amt = float(amt_match.group(1).replace(",", ""))
+    if abs(settled_amt - float(expected_amount)) > 0.01:
+        return False, f"Amount mismatch: receipt shows {settled_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
+
+    return True, "Verified via TeleBirr receipt portal"
+
+
+def parse_cbebirr_receipt_pdf(
+    pdf_bytes: bytes,
+    expected_txn_id: str,
+    expected_name: str,
+    expected_number: str,
+    expected_amount: float,
+) -> Tuple[bool, str]:
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        pages_text = [p.extract_text() or "" for p in reader.pages]
+        text = re.sub(r"\s+", " ", " ".join(pages_text)).strip()
+    except Exception as exc:
+        return False, f"Could not parse CBE Birr receipt PDF: {exc}"
+
+    lower = text.lower()
+    if not text:
+        return False, "Empty CBE Birr receipt PDF."
+
+    if expected_txn_id.lower() not in lower:
+        return False, f"Transaction ID {expected_txn_id} was not found in the CBE Birr receipt."
+
+    if "completed" not in lower:
+        return False, "CBE Birr transaction status is not Completed."
+
+    # Verify receiver name or receiver phone
+    exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+    norm_phone = normalize_phone_251(expected_number)
+    last9 = norm_phone[-9:] if len(norm_phone) >= 9 else norm_phone
+    name_ok = bool(exp_name_clean and exp_name_clean in lower)
+    phone_ok = bool(last9 and last9 in lower)
+    if (exp_name_clean or last9) and not (name_ok or phone_ok):
+        return False, f"Recipient on CBE Birr receipt does not match '{expected_name}' ({expected_number})."
+
+    # Verify Paid amount
+    amt_match = re.search(r"paid\s*amount\s*([0-9,]+(?:\.[0-9]+)?)", lower)
+    if not amt_match:
+        amt_match = re.search(
+            rf"{re.escape(expected_txn_id.lower())}\s+[0-9-]{{8,12}}\s+[0-9:]{{4,8}}\s+([0-9,]+(?:\.[0-9]+)?)",
+            lower,
+        )
+    if not amt_match:
+        return False, "Could not read Paid amount from CBE Birr receipt."
+
+    paid_amt = float(amt_match.group(1).replace(",", ""))
+    if abs(paid_amt - float(expected_amount)) > 0.01:
+        return False, f"Amount mismatch: receipt shows {paid_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
+
+    return True, "Verified via CBE Birr receipt portal"
+
+
+async def verify_and_record_deposit(
+    user_id: int,
+    method: str,
+    amount: float,
+    raw_reference: str,
+    bot: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Validate, de-duplicate, and verify a TeleBirr or CBE Birr deposit.
+    Credits user.main_balance immediately on verified receipt, or falls back to
+    'pending' admin review if the external receipt portal is unreachable.
+    """
+    method_norm = (method or "").strip().lower()
+    if method_norm not in ("telebirr", "cbe_birr"):
+        return {"ok": False, "error": "Only TeleBirr and CBE Birr deposits are supported."}
+
+    async with async_session_factory() as session:
+        min_dep = await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB)
+        if amount < min_dep:
+            return {"ok": False, "error": f"Minimum deposit is {min_dep:.0f} ETB."}
+
+        user_res = await session.execute(select(User).where(User.id == user_id))
+        user = user_res.scalar_one_or_none()
+        if not user:
+            return {"ok": False, "error": "User not found."}
+
+        tb_number = await get_setting_str(session, "telebirr_number", "0963236404")
+        tb_name = await get_setting_str(session, "telebirr_name", "Feraol")
+        cb_number = await get_setting_str(session, "cbe_birr_number", "0912616604")
+        cb_name = await get_setting_str(session, "cbe_birr_name", "Firaol")
+        tb_base = await get_setting_str(session, "telebirr_receipt_base_url", "https://transactioninfo.ethiotelecom.et")
+        cb_base = await get_setting_str(session, "cbebirr_receipt_base_url", "https://cbepay1.cbe.com.et")
+
+        txn_id, receipt_url, extract_err = extract_deposit_reference(raw_reference, method_norm, tb_base, cb_base)
+        if extract_err or not txn_id:
+            return {"ok": False, "error": extract_err or "Invalid Transaction ID or receipt."}
+
+        # Duplicate check across approved & pending deposits
+        dup_res = await session.execute(
+            select(Transaction.id).where(
+                Transaction.type == "deposit",
+                Transaction.status.in_(["approved", "pending"]),
+                func.upper(Transaction.reference_id) == txn_id.upper(),
+            )
+        )
+        if dup_res.scalar_one_or_none() is not None:
+            return {"ok": False, "error": f"Transaction ID {txn_id} has already been used or is pending."}
+
+        expected_name = tb_name if method_norm == "telebirr" else cb_name
+        expected_number = tb_number if method_norm == "telebirr" else cb_number
+
+        if receipt_url:
+            target_url = receipt_url
+        elif method_norm == "telebirr":
+            target_url = f"{tb_base.rstrip('/')}/receipt/{txn_id}"
+        else:
+            ph = normalize_phone_251(expected_number)
+            target_url = f"{cb_base.rstrip('/')}/aureceipt?TID={txn_id}&PH={ph}"
+
+        # Attempt live verification against official receipt portal
+        portal_reachable = False
+        verify_ok = False
+        verify_reason = ""
+        try:
+            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+                resp = await client.get(target_url, headers={"User-Agent": "Mozilla/5.0"})
+            if resp.status_code == 200 and resp.content:
+                if method_norm == "telebirr":
+                    portal_reachable = True
+                    verify_ok, verify_reason = parse_telebirr_receipt_html(
+                        resp.text, txn_id, expected_name, expected_number, amount
+                    )
+                else:
+                    if resp.content[:4] == b"%PDF" or "pdf" in resp.headers.get("content-type", "").lower():
+                        portal_reachable = True
+                        verify_ok, verify_reason = parse_cbebirr_receipt_pdf(
+                            resp.content, txn_id, expected_name, expected_number, amount
+                        )
+        except Exception as exc:
+            portal_reachable = False
+            verify_reason = str(exc)
+
+        if portal_reachable and not verify_ok:
+            return {"ok": False, "error": verify_reason}
+
+        if portal_reachable and verify_ok:
+            tx = Transaction(
+                user_id=user.id,
+                type="deposit",
+                amount=round(amount, 2),
+                balance_type="main",
+                method=method_norm,
+                reference_id=txn_id,
+                status="approved",
+                admin_note=verify_reason,
+            )
+            session.add(tx)
+            user.main_balance = round(user.main_balance + amount, 2)
+
+            if user.referred_by and not user.referral_bonus_paid:
+                ref_res = await session.execute(
+                    select(User).where(User.telegram_id == user.referred_by)
+                )
+                referrer = ref_res.scalar_one_or_none()
+                if referrer:
+                    ref_bonus = await get_setting_float(
+                        session, "referral_bonus", settings.REFERRAL_BONUS_ETB
+                    )
+                    if ref_bonus > 0:
+                        referrer.bonus_balance = round(referrer.bonus_balance + ref_bonus, 2)
+                        user.referral_bonus_paid = True
+                        session.add(
+                            Transaction(
+                                user_id=referrer.id,
+                                type="referral",
+                                amount=ref_bonus,
+                                balance_type="bonus",
+                                status="completed",
+                                reference_id=f"ref_from_{user.telegram_id}",
+                            )
+                        )
+
+            await session.commit()
+            await session.refresh(tx)
+            await session.refresh(user)
+
+            if bot:
+                for admin_id in settings.admin_id_list:
+                    try:
+                        await bot.send_message(
+                            admin_id,
+                            f"✅ <b>Auto-Verified Deposit #{tx.id}</b>\n"
+                            f"👤 User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
+                            f"💰 Amount: <b>{amount:.2f} ETB</b>\n"
+                            f"💳 Method: <b>{method_norm.upper()}</b>\n"
+                            f"🔖 Txn ID: <code>{txn_id}</code>",
+                            parse_mode="HTML",
+                        )
+                    except Exception:
+                        pass
+
+            return {
+                "ok": True,
+                "auto_approved": True,
+                "status": "approved",
+                "tx_id": tx.id,
+                "txn_id": txn_id,
+                "main_balance": user.main_balance,
+                "message": f"Deposit of {amount:.2f} ETB verified & credited! Txn ID: {txn_id}",
+            }
+
+        # Receipt portal unreachable -> fallback to pending admin review
+        tx = Transaction(
+            user_id=user.id,
+            type="deposit",
+            amount=round(amount, 2),
+            balance_type="main",
+            method=method_norm,
+            reference_id=txn_id,
+            status="pending",
+            admin_note="Receipt portal unreachable; awaiting manual review",
+        )
+        session.add(tx)
+        await session.commit()
+        await session.refresh(tx)
+
+        if bot:
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
+                        InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
+                    ]
+                ]
+            )
+            for admin_id in settings.admin_id_list:
+                try:
+                    await bot.send_message(
+                        admin_id,
+                        f"💰 <b>New Deposit Request #{tx.id}</b>\n"
+                        f"👤 User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
+                        f"💵 Amount: <b>{amount:.2f} ETB</b>\n"
+                        f"💳 Method: <b>{method_norm.upper()}</b>\n"
+                        f"🔖 Txn ID: <code>{txn_id}</code>",
+                        reply_markup=kb,
+                        parse_mode="HTML",
+                    )
+                except Exception:
+                    pass
+
+        return {
+            "ok": True,
+            "auto_approved": False,
+            "status": "pending",
+            "tx_id": tx.id,
+            "txn_id": txn_id,
+            "main_balance": user.main_balance,
+            "message": f"Deposit #{tx.id} submitted for review (Txn ID: {txn_id}).",
+        }

@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 
 from config import STATIC_DIR, settings
 from database import async_session_factory
+from deposit_verifier import verify_and_record_deposit
 from i18n import all_button_texts, t
 from models import PromoCode, PromoRedemption, Transaction, User
 from transactions_service import (
@@ -513,9 +514,8 @@ async def handle_deposit_start(message: Message, state: FSMContext) -> None:
     await state.set_state(DepositStates.choosing_method)
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📱 Telebirr", callback_data="dep_method:telebirr")],
+            [InlineKeyboardButton(text="📱 TeleBirr", callback_data="dep_method:telebirr")],
             [InlineKeyboardButton(text="🏦 CBE Birr", callback_data="dep_method:cbe_birr")],
-            [InlineKeyboardButton(text="🏛️ Commercial Bank of Ethiopia (CBE)", callback_data="dep_method:cbe")],
         ]
     )
     await message.answer(t(user.language, "deposit_choose_method"), reply_markup=kb)
@@ -560,17 +560,13 @@ async def handle_deposit_amount(message: Message, state: FSMContext) -> None:
         method = data["method"]
 
         if method == "telebirr":
-            acc = await get_setting_str(session, "telebirr_number", "+251911000000")
-            name = await get_setting_str(session, "telebirr_name", "Jebena Bingo Agent")
-            label = "Telebirr"
-        elif method == "cbe_birr":
-            acc = await get_setting_str(session, "cbe_birr_number", "+251911000001")
-            name = await get_setting_str(session, "cbe_birr_name", "Jebena Bingo CBE Birr")
-            label = "CBE Birr"
+            acc = await get_setting_str(session, "telebirr_number", "0963236404")
+            name = await get_setting_str(session, "telebirr_name", "Feraol")
+            label = "TeleBirr"
         else:
-            acc = await get_setting_str(session, "cbe_account", "1000123456789")
-            name = await get_setting_str(session, "cbe_name", "Jebena Bingo PLC")
-            label = "CBE"
+            acc = await get_setting_str(session, "cbe_birr_number", "0912616604")
+            name = await get_setting_str(session, "cbe_birr_name", "Firaol")
+            label = "CBE Birr"
 
     await state.update_data(amount=amount, method_label=label)
     await state.set_state(DepositStates.entering_reference)
@@ -591,47 +587,35 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
         lang = user.language if user else "am"
-        tx = Transaction(
-            user_id=user.id,
-            type="deposit",
-            amount=amount,
-            balance_type="main",
-            method=method,
-            reference_id=ref,
-            status="pending",
-        )
-        session.add(tx)
-        await session.commit()
-        await session.refresh(tx)
 
     await state.clear()
-    await message.answer(
-        t(lang, "deposit_submitted", amount=amount),
-        reply_markup=main_menu_keyboard(lang),
-    )
+    if user is None:
+        return
 
-    # Notify Admins
-    kb_rows = [
-        [
-            InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
-            InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
-        ]
-    ]
-    if ref.startswith(("http://", "https://")):
-        kb_rows.insert(0, [InlineKeyboardButton(text="🔗 Open Receipt Link", url=ref)])
-    admin_kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
-    admin_msg = (
-        f"💰 <b>New Deposit Request #{tx.id}</b>\n"
-        f"User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
-        f"Method: <b>{method.upper()}</b>\n"
-        f"Amount: <b>{amount:.2f} ETB</b>\n"
-        f"Ref/SMS: <code>{ref}</code>"
+    result = await verify_and_record_deposit(
+        user_id=user.id,
+        method=method,
+        amount=amount,
+        raw_reference=ref,
+        bot=bot,
     )
-    for admin_id in settings.admin_id_list:
-        try:
-            await bot.send_message(admin_id, admin_msg, reply_markup=admin_kb, parse_mode="HTML")
-        except Exception:
-            pass
+    if not result.get("ok"):
+        await message.answer(
+            f"❌ {result.get('error', 'Deposit verification failed.')}",
+            reply_markup=main_menu_keyboard(lang),
+        )
+        return
+
+    if result.get("auto_approved"):
+        await message.answer(
+            f"✅ {result.get('message')}",
+            reply_markup=main_menu_keyboard(lang),
+        )
+    else:
+        await message.answer(
+            t(lang, "deposit_submitted", amount=amount),
+            reply_markup=main_menu_keyboard(lang),
+        )
 
 
 # ==========================================

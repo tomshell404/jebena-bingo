@@ -59,6 +59,17 @@
         </div>
       </div>
 
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div>
+          <label class="jb-text-muted font-semibold">TeleBirr Receipt Domain</label>
+          <input name="telebirr_receipt_base_url" value="{{ sys_settings.get('telebirr_receipt_base_url', 'https://transactioninfo.ethiotelecom.et') }}" placeholder="https://transactioninfo.ethiotelecom.et" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+        </div>
+        <div>
+          <label class="jb-text-muted font-semibold">CBE Birr Receipt Domain</label>
+          <input name="cbebirr_receipt_base_url" value="{{ sys_settings.get('cbebirr_receipt_base_url', 'https://cbepay1.cbe.com.et') }}" placeholder="https://cbepay1.cbe.com.et" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+        </div>
+      </div>
+
       <button type="submit" class="jb-btn-primary px-5 py-2 rounded-xl">Save Settings</button>
     </form>
   </section>

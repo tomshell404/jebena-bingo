@@ -243,8 +243,10 @@ async def admin_update_settings(
     telebirr_name: str = Form(...),
     cbe_birr_number: str = Form(...),
     cbe_birr_name: str = Form(...),
-    cbe_account: str = Form(...),
-    cbe_name: str = Form(...),
+    cbe_account: str = Form("1000123456789"),
+    cbe_name: str = Form("Jebena Bingo PLC"),
+    telebirr_receipt_base_url: str = Form("https://transactioninfo.ethiotelecom.et"),
+    cbebirr_receipt_base_url: str = Form("https://cbepay1.cbe.com.et"),
 ):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
@@ -259,6 +261,8 @@ async def admin_update_settings(
         "cbe_birr_name": cbe_birr_name.strip(),
         "cbe_account": cbe_account.strip(),
         "cbe_name": cbe_name.strip(),
+        "telebirr_receipt_base_url": telebirr_receipt_base_url.strip().rstrip("/"),
+        "cbebirr_receipt_base_url": cbebirr_receipt_base_url.strip().rstrip("/"),
     }
 
     async with async_session_factory() as session:

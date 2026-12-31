@@ -60,12 +60,14 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 DEFAULT_SETTINGS = {
     "house_commission_pct": str(settings.DEFAULT_HOUSE_COMMISSION_PCT),
-    "telebirr_number": "+251911000000",
-    "telebirr_name": "Jebena Bingo Agent",
-    "cbe_birr_number": "+251911000001",
-    "cbe_birr_name": "Jebena Bingo CBE Birr",
+    "telebirr_number": "0963236404",
+    "telebirr_name": "Feraol",
+    "cbe_birr_number": "0912616604",
+    "cbe_birr_name": "Firaol",
     "cbe_account": "1000123456789",
     "cbe_name": "Jebena Bingo PLC",
+    "telebirr_receipt_base_url": "https://transactioninfo.ethiotelecom.et",
+    "cbebirr_receipt_base_url": "https://cbepay1.cbe.com.et",
     "min_deposit": str(settings.MIN_DEPOSIT_ETB),
     "min_withdraw": str(settings.MIN_WITHDRAW_ETB),
     "welcome_bonus": str(settings.WELCOME_BONUS_ETB),
@@ -91,4 +93,11 @@ async def init_db() -> None:
             )
             if existing is None:
                 session.add(models.SystemSetting(key=key, value=value))
+            elif (
+                (key == "telebirr_number" and existing.value == "+251911000000")
+                or (key == "telebirr_name" and existing.value in ("Jebena Bingo Agent", "Bingo Habesha Agent"))
+                or (key == "cbe_birr_number" and existing.value == "+251911000001")
+                or (key == "cbe_birr_name" and existing.value in ("Jebena Bingo CBE Birr", "Bingo Habesha CBE Birr"))
+            ):
+                existing.value = value
         await session.commit()

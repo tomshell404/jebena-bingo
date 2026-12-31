@@ -198,3 +198,121 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
             res5, _ = claim_and_wait(699)
             assert res5["ok"] is False
             assert "4" in res5["message"]
+
+        # Verify /api/payment-methods and auto-verified deposit + duplicate blocking
+        from unittest.mock import AsyncMock, MagicMock
+        import deposit_verifier
+
+        unique_tid = f"DLV{secrets.token_hex(4).upper()}"
+        sample_html = f"""
+        <table>
+          <tr><td>Credited Party name</td><td>Feraol Girma Daba</td></tr>
+          <tr><td>Credited party account no</td><td>2519****6404</td></tr>
+          <tr><td>transaction status</td><td>Completed</td></tr>
+          <tr><th>Invoice No.</th><th>Payment date</th><th>Settled Amount</th></tr>
+          <tr><td>{unique_tid}</td><td>31-12-2026 14:44:43</td><td>25 Birr</td></tr>
+        </table>
+        """
+        mock_resp = MagicMock(
+            status_code=200,
+            text=sample_html,
+            content=sample_html.encode(),
+            headers={"content-type": "text/html"},
+        )
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value.get = AsyncMock(return_value=mock_resp)
+        monkeypatch.setattr(deposit_verifier.httpx, "AsyncClient", lambda *a, **kw: mock_client)
+
+        r_pm = client.get("/api/payment-methods")
+        assert r_pm.status_code == 200
+        methods = r_pm.json()["methods"]
+        assert list(methods.keys()) == ["telebirr", "cbe_birr"]
+        assert methods["telebirr"]["account"] == "0963236404"
+        assert methods["telebirr"]["name"] == "Feraol"
+        assert methods["cbe_birr"]["account"] == "0912616604"
+        assert methods["cbe_birr"]["name"] == "Firaol"
+
+        headers = {"X-Test-User": "888001"}
+        r1 = client.post(
+            "/api/wallet/deposit",
+            headers=headers,
+            json={"method": "telebirr", "amount": 25, "reference_id": unique_tid},
+        )
+        assert r1.status_code == 200
+        body1 = r1.json()
+        assert body1["auto_approved"] is True
+        assert body1["status"] == "approved"
+
+        r2 = client.post(
+            "/api/wallet/deposit",
+            headers=headers,
+            json={
+                "method": "telebirr",
+                "amount": 25,
+                "reference_id": f"https://transactioninfo.ethiotelecom.et/receipt/{unique_tid}",
+            },
+        )
+        assert r2.status_code == 400
+        assert "already" in r2.json()["detail"].lower()
+
+
+def test_deposit_extraction_and_telebirr_html_parser():
+    from deposit_verifier import extract_deposit_reference, parse_telebirr_receipt_html
+
+    tb_base = "https://transactioninfo.ethiotelecom.et"
+    cb_base = "https://cbepay1.cbe.com.et"
+
+    # 1. TeleBirr Amharic SMS
+    sms_tb = (
+        "ውድ Feraol\n"
+        "ከ Biruk Dawit(2519****1844) 10.00 ብር በ 31/12/2026 14:44:43 ተቀብለዋል፡፡ "
+        "የሂሳብ እንቅስቃሴ ቁጥርዎ DLV4F4UUUK ነዉ፡፡ አሁን ያለዎት ቀሪ ሂሳብ 10.00 ብር ነዉ፡፡"
+    )
+    tid, url, err = extract_deposit_reference(sms_tb, "telebirr", tb_base, cb_base)
+    assert err is None
+    assert tid == "DLV4F4UUUK"
+
+    # 2. TeleBirr direct URL
+    tid2, url2, err2 = extract_deposit_reference(
+        "https://transactioninfo.ethiotelecom.et/receipt/DLV4F4UUUK", "telebirr", tb_base, cb_base
+    )
+    assert err2 is None
+    assert tid2 == "DLV4F4UUUK"
+    assert url2 == "https://transactioninfo.ethiotelecom.et/receipt/DLV4F4UUUK"
+
+    # 3. CBE Birr SMS with both invoice URL and feedback shorturl
+    sms_cb = (
+        "Dear ENDALKACHEW, you have sent 100.00Br. to YOHANIS ABRHAM on 30/12/26 17:29,"
+        "Txn ID DLU820Y0GNS. Your CBE Birr account balance is 31.05Br.Thank you! "
+        "For invoice https://cbepay1.cbe.com.et/aureceipt?TID=DLU820Y0GNS&PH=251969591702 "
+        "For your feedback please click the link https://shorturl.at/gy3A0"
+    )
+    tid3, url3, err3 = extract_deposit_reference(sms_cb, "cbe_birr", tb_base, cb_base)
+    assert err3 is None
+    assert tid3 == "DLU820Y0GNS"
+    assert "TID=DLU820Y0GNS" in (url3 or "")
+
+    # 4. Untrusted receipt domain must be rejected
+    _, _, err4 = extract_deposit_reference(
+        "https://evil.example.com/receipt/DLV4F4UUUK", "telebirr", tb_base, cb_base
+    )
+    assert err4 is not None
+
+    # 5. TeleBirr HTML parser
+    sample_html = """
+    <table>
+      <tr><td>Credited Party name</td><td>Feraol Girma Daba</td></tr>
+      <tr><td>Credited party account no</td><td>2519****6404</td></tr>
+      <tr><td>transaction status</td><td>Completed</td></tr>
+      <tr><th>Invoice No.</th><th>Payment date</th><th>Settled Amount</th></tr>
+      <tr><td>DLV4F4UUUK</td><td>31-12-2026 14:44:43</td><td>10 Birr</td></tr>
+    </table>
+    """
+    ok, _ = parse_telebirr_receipt_html(sample_html, "DLV4F4UUUK", "Feraol", "0963236404", 10.0)
+    assert ok is True
+
+    ok_bad_amt, _ = parse_telebirr_receipt_html(sample_html, "DLV4F4UUUK", "Feraol", "0963236404", 50.0)
+    assert ok_bad_amt is False
+
+    ok_bad_name, _ = parse_telebirr_receipt_html(sample_html, "DLV4F4UUUK", "OtherPerson", "0963236404", 10.0)
+    assert ok_bad_name is False

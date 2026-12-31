@@ -495,25 +495,38 @@
       </div>
       <form id="form-deposit" class="space-y-2.5">
         <div>
-          <label class="jb-text-muted">ባንክ ይምረጡ (Method)</label>
-          <select id="dep-method" class="jb-input w-full mt-1 px-3 py-2 rounded-xl"></select>
-        </div>
-        <div class="jb-card-inset rounded-xl p-2.5 flex items-center justify-between">
-          <div>
-            <div id="dep-agent-name" class="font-bold jb-text">-</div>
-            <div id="dep-agent-acc" class="font-mono jb-text-accent font-bold">-</div>
+          <label class="jb-text-muted font-bold">ባንክ ይምረጡ</label>
+          <input type="hidden" id="dep-method" value="telebirr" />
+          <div role="radiogroup" aria-label="Deposit Method" class="grid grid-cols-2 gap-2.5 mt-1.5">
+            <button type="button" id="dep-switch-telebirr" role="radio" aria-checked="true" data-method="telebirr"
+              class="dep-method-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-black text-xs transition border">
+              <span class="w-6 h-6 rounded-full bg-sky-500 text-white flex items-center justify-center font-black text-xs shadow-sm">t</span>
+              <span>TeleBirr</span>
+            </button>
+            <button type="button" id="dep-switch-cbe_birr" role="radio" aria-checked="false" data-method="cbe_birr"
+              class="dep-method-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-black text-xs transition border">
+              <span class="w-6 h-6 rounded-full bg-purple-700 text-white flex items-center justify-center font-black text-[9px] shadow-sm">CBE</span>
+              <span>CBE Birr</span>
+            </button>
           </div>
-          <button type="button" id="btn-copy-agent" class="jb-btn-secondary px-2.5 py-1 rounded-lg font-bold">Copy</button>
+        </div>
+        <div class="jb-card-inset rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] jb-text-muted">Account Name:</div>
+            <div id="dep-agent-name" class="text-sm font-black jb-text">-</div>
+            <div id="dep-agent-acc" class="font-mono jb-text-info font-bold text-sm mt-0.5">-</div>
+          </div>
+          <button type="button" id="btn-copy-agent" class="jb-btn-secondary px-3 py-1.5 rounded-lg font-bold">Copy</button>
         </div>
         <div>
           <label class="jb-text-muted">መጠን (ብር)</label>
           <input id="dep-amount" type="number" step="1" min="20" required placeholder="50" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
         <div>
-          <label class="jb-text-muted">የከፈሉበት ማረጋገጫ (SMS / Receipt Link)</label>
-          <textarea id="dep-ref" rows="2" required placeholder="Transaction ID or https://..." class="jb-input w-full mt-1 px-3 py-2 rounded-xl"></textarea>
+          <label class="jb-text-muted">የከፈሉበት ማረጋገጫ (SMS / Transaction ID / Receipt Link)</label>
+          <textarea id="dep-ref" rows="2" required placeholder="DLV4F4UUUK, SMS, or https://..." class="jb-input w-full mt-1 px-3 py-2 rounded-xl"></textarea>
         </div>
-        <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl">ላክ (Submit)</button>
+        <button id="btn-dep-submit" type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl">ላክ (Submit)</button>
       </form>
     </div>
   </div>
@@ -531,7 +544,6 @@
           <select id="wd-method" class="jb-input w-full mt-1 px-3 py-2 rounded-xl">
             <option value="telebirr">TeleBirr</option>
             <option value="cbe_birr">CBE Birr</option>
-            <option value="cbe">CBE</option>
           </select>
         </div>
         <div>
@@ -663,7 +675,7 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=17"></script>
-  <script src="/static/app.js?v=17"></script>
+  <script src="/static/theme.js?v=18"></script>
+  <script src="/static/app.js?v=18"></script>
 </body>
 </html>

@@ -881,15 +881,28 @@
 
   // Wallet Deposit / Withdraw Modals
   let paymentMethodsCache = null;
-  function updateDepositAgentBox() {
-    if (!paymentMethodsCache) return;
-    const m = paymentMethodsCache.methods[el("dep-method").value];
-    if (m) {
+  function selectDepositMethod(method) {
+    el("dep-method").value = method;
+    document.querySelectorAll(".dep-method-btn").forEach((btn) => {
+      const active = btn.dataset.method === method;
+      btn.setAttribute("aria-checked", String(active));
+      if (active) {
+        btn.classList.add("bg-white", "text-slate-900", "shadow-md", "border-sky-400");
+        btn.classList.remove("jb-card-inset", "jb-text-secondary", "jb-border");
+      } else {
+        btn.classList.remove("bg-white", "text-slate-900", "shadow-md", "border-sky-400");
+        btn.classList.add("jb-card-inset", "jb-text-secondary", "jb-border");
+      }
+    });
+    if (paymentMethodsCache && paymentMethodsCache.methods[method]) {
+      const m = paymentMethodsCache.methods[method];
       el("dep-agent-name").textContent = m.name;
       el("dep-agent-acc").textContent = m.account;
     }
   }
-  el("dep-method").onchange = updateDepositAgentBox;
+  document.querySelectorAll(".dep-method-btn").forEach((btn) => {
+    btn.onclick = () => selectDepositMethod(btn.dataset.method);
+  });
   el("btn-copy-agent").onclick = () => {
     navigator.clipboard.writeText(el("dep-agent-acc").textContent);
     showToast("Account copied!", false);
@@ -897,29 +910,34 @@
   el("btn-open-deposit").onclick = async () => {
     const res = await fetch("/api/payment-methods");
     paymentMethodsCache = await res.json();
-    el("dep-method").innerHTML = Object.entries(paymentMethodsCache.methods)
-      .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
-      .join("");
-    updateDepositAgentBox();
+    selectDepositMethod(el("dep-method").value || "telebirr");
     el("modal-deposit").classList.remove("hidden");
   };
   el("form-deposit").onsubmit = async (e) => {
     e.preventDefault();
-    const res = await fetch("/api/wallet/deposit", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        method: el("dep-method").value,
-        amount: Number(el("dep-amount").value),
-        reference_id: el("dep-ref").value,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) return showToast(data.detail || "Deposit failed", true);
-    el("modal-deposit").classList.add("hidden");
-    el("form-deposit").reset();
-    showToast("Deposit submitted for admin approval!", false);
-    loadWallet();
+    const submitBtn = el("btn-dep-submit");
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await fetch("/api/wallet/deposit", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          method: el("dep-method").value,
+          amount: Number(el("dep-amount").value),
+          reference_id: el("dep-ref").value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.detail || "Deposit failed", true);
+      el("modal-deposit").classList.add("hidden");
+      el("form-deposit").reset();
+      selectDepositMethod("telebirr");
+      showToast(data.message || "Deposit submitted!", false);
+      loadUser();
+      loadWallet();
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   };
 
   el("btn-open-withdraw").onclick = () => el("modal-withdraw").classList.remove("hidden");

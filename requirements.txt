@@ -19,7 +19,8 @@ pydantic>=2.12,<2.14
 pydantic-settings>=2.7.0
 python-dotenv>=1.0.1
 
-# Testing
+# Testing & Receipt Parsing
 pytest>=8.3.0
 pytest-asyncio>=0.25.0
 httpx>=0.28.0
+pypdf>=5.0.0
