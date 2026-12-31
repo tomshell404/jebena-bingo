@@ -365,6 +365,11 @@ async def api_wallet(
                 "type": tx.type,
                 "amount": tx.amount,
                 "balance_type": tx.balance_type,
+                "method": tx.method,
+                "account_number": tx.account_number,
+                "account_name": tx.account_name,
+                "reference_id": tx.reference_id,
+                "admin_note": tx.admin_note,
                 "status": tx.status,
                 "created_at": tx.created_at.isoformat() if tx.created_at else "",
             }

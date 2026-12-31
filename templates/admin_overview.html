@@ -11,7 +11,7 @@
 </div>
 
 <!-- KPIs -->
-<section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+<section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
   <div class="jb-card rounded-2xl p-4">
     <div class="text-xs jb-text-muted font-semibold">Total Users</div>
     <div class="text-2xl font-black jb-text mt-1 tabular-nums">{{ user_count }}</div>
@@ -24,6 +24,10 @@
   <div class="jb-card-accent rounded-2xl p-4">
     <div class="text-xs jb-text-muted font-semibold">Total Main Balances</div>
     <div class="text-2xl font-black jb-text-accent mt-1 tabular-nums">{{ "%.2f"|format(total_main) }} <span class="text-xs font-bold">ETB</span></div>
+  </div>
+  <div class="jb-card-gold rounded-2xl p-4">
+    <div class="text-xs jb-text-muted font-semibold">Total Winning (Withdrawable)</div>
+    <div class="text-2xl font-black jb-text-gold mt-1 tabular-nums">{{ "%.2f"|format(total_withdrawable) }} <span class="text-xs font-bold">ETB</span></div>
   </div>
   <div class="jb-card-info rounded-2xl p-4">
     <div class="text-xs jb-text-muted font-semibold">Total Bonus Balances</div>

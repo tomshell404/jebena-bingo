@@ -233,12 +233,75 @@
       return;
     }
     list.innerHTML = data.transactions
-      .map((tx) => {
-        const sign = tx.amount > 0 ? "+" : "";
-        const color = tx.amount >= 0 ? "jb-text-accent" : "jb-text-danger";
-        return `<div class="flex justify-between py-1.5" style="border-bottom: 1px solid var(--jb-border-subtle);">
-          <span class="uppercase font-bold jb-text-secondary">${tx.type} <span class="text-[10px] jb-text-muted">[${tx.status}]</span></span>
-          <span class="font-black tabular-nums ${color}">${sign}${tx.amount.toFixed(2)} ETB</span>
+      .map((tx, idx) => {
+        const isWd = tx.type === "withdrawal";
+        const absAmt = Math.abs(Number(tx.amount || 0));
+        let sign = tx.amount > 0 ? "+" : "";
+        let color = tx.amount >= 0 ? "jb-text-accent" : "jb-text-danger";
+        let statusColor = "jb-text-muted";
+
+        if (isWd) {
+          sign = "-";
+          if (tx.status === "pending") {
+            color = "jb-text-gold";
+            statusColor = "jb-text-gold";
+          } else if (tx.status === "rejected") {
+            sign = "";
+            color = "jb-text-danger opacity-75 line-through";
+            statusColor = "jb-text-danger";
+          } else {
+            color = "jb-text-danger";
+          }
+        } else if (tx.status === "pending") {
+          color = "jb-text-gold";
+          statusColor = "jb-text-gold";
+        } else if (tx.status === "rejected") {
+          color = "jb-text-danger";
+          statusColor = "jb-text-danger";
+        }
+
+        const dtStr = tx.created_at
+          ? new Date(tx.created_at).toLocaleString("en-GB", {
+              timeZone: "Africa/Addis_Ababa",
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "—";
+        const methodLabel = tx.method ? tx.method.replace("_", " ").toUpperCase() : "SYSTEM";
+        const detailsRows = [
+          `<div class="flex justify-between"><span class="jb-text-muted">Method:</span><span class="font-bold jb-text">${methodLabel}</span></div>`,
+          tx.account_number
+            ? `<div class="flex justify-between"><span class="jb-text-muted">Account / Phone:</span><span class="font-mono font-bold jb-text-info">${tx.account_number}</span></div>`
+            : "",
+          tx.account_name
+            ? `<div class="flex justify-between"><span class="jb-text-muted">Account Name:</span><span class="font-bold jb-text">${tx.account_name}</span></div>`
+            : "",
+          tx.reference_id
+            ? `<div class="flex justify-between gap-2"><span class="jb-text-muted shrink-0">Reference:</span><span class="font-mono jb-text-secondary truncate">${tx.reference_id}</span></div>`
+            : "",
+          tx.admin_note
+            ? `<div class="flex justify-between gap-2"><span class="jb-text-muted shrink-0">Note:</span><span class="jb-text-secondary text-right">${tx.admin_note}</span></div>`
+            : "",
+          `<div class="flex justify-between"><span class="jb-text-muted">Date (EAT):</span><span class="jb-text-secondary">${dtStr}</span></div>`,
+        ]
+          .filter(Boolean)
+          .join("");
+
+        return `<div class="jb-row-hover rounded-lg px-2 transition" style="border-bottom: 1px solid var(--jb-border-subtle);">
+          <button type="button" onclick="const d=document.getElementById('tx-det-${idx}'); if(d) d.classList.toggle('hidden');"
+            class="w-full flex items-center justify-between py-2 text-left">
+            <span class="uppercase font-bold jb-text-secondary">
+              ${tx.type} <span class="text-[10px] font-bold ${statusColor}">[${tx.status}]</span>
+              <span class="text-[10px] jb-text-muted ml-1">▾</span>
+            </span>
+            <span class="font-black tabular-nums ${color}">${sign}${absAmt.toFixed(2)} ETB</span>
+          </button>
+          <div id="tx-det-${idx}" class="hidden jb-card-inset rounded-xl p-2.5 mb-2 space-y-1 text-[11px]">
+            ${detailsRows}
+          </div>
         </div>`;
       })
       .join("");

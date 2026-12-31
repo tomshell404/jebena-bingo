@@ -64,6 +64,9 @@ async def admin_overview(request: Request):
     async with async_session_factory() as session:
         user_count = await session.scalar(select(func.count(User.id)))
         total_main = await session.scalar(select(func.coalesce(func.sum(User.main_balance), 0.0)))
+        total_withdrawable = await session.scalar(
+            select(func.coalesce(func.sum(User.withdrawable_balance), 0.0))
+        )
         total_bonus = await session.scalar(select(func.coalesce(func.sum(User.bonus_balance), 0.0)))
         pending_count = await session.scalar(
             select(func.count(Transaction.id)).where(Transaction.status == "pending")
@@ -90,6 +93,7 @@ async def admin_overview(request: Request):
             "user_count": user_count or 0,
             "pending_count": int(pending_count or 0),
             "total_main": total_main or 0.0,
+            "total_withdrawable": total_withdrawable or 0.0,
             "total_bonus": total_bonus or 0.0,
             "rooms_summary": rooms_summary,
             "flash": request.session.pop("flash", None),

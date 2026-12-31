@@ -25,6 +25,7 @@
           <th class="pr-3">Telegram ID</th>
           <th class="pr-3">Phone</th>
           <th class="pr-3">Main</th>
+          <th class="pr-3">Winning</th>
           <th class="pr-3">Bonus</th>
           <th class="pr-3">Status</th>
           <th class="pr-3">Adjust Balance</th>
@@ -41,7 +42,8 @@
             <td class="pr-3 font-mono jb-text-secondary tabular-nums">{{ u.telegram_id }}</td>
             <td class="pr-3 font-mono jb-text-secondary tabular-nums">{{ u.phone_number or 'Unverified' }}</td>
             <td class="pr-3 font-bold jb-text-accent tabular-nums">{{ "%.2f"|format(u.main_balance) }}</td>
-            <td class="pr-3 font-bold jb-text-gold tabular-nums">{{ "%.2f"|format(u.bonus_balance) }}</td>
+            <td class="pr-3 font-bold jb-text-gold tabular-nums">{{ "%.2f"|format(u.withdrawable_balance) }}</td>
+            <td class="pr-3 font-bold jb-text-info tabular-nums">{{ "%.2f"|format(u.bonus_balance) }}</td>
             <td class="pr-3">
               {% if u.is_banned %}
                 <span class="jb-badge-danger px-2 py-0.5 rounded-full font-bold">Banned</span>
