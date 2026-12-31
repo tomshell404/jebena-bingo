@@ -916,7 +916,13 @@
   el("form-deposit").onsubmit = async (e) => {
     e.preventDefault();
     const submitBtn = el("btn-dep-submit");
-    if (submitBtn) submitBtn.disabled = true;
+    const procBox = el("dep-processing");
+    const origLabel = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "⏳ በማረጋገጥ ላይ... (Verifying...)";
+    }
+    if (procBox) procBox.classList.remove("hidden");
     try {
       const res = await fetch("/api/wallet/deposit", {
         method: "POST",
@@ -936,7 +942,11 @@
       loadUser();
       loadWallet();
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      if (procBox) procBox.classList.add("hidden");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origLabel;
+      }
     }
   };
 

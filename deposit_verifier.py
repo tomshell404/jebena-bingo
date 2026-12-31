@@ -116,6 +116,46 @@ def extract_deposit_reference(
     return txn_id, None, None
 
 
+def _prevalidate_sms_if_present(
+    raw_text: str,
+    method: str,
+    expected_name: str,
+    expected_amount: float,
+) -> Optional[str]:
+    """
+    If the user pasted a full TeleBirr or CBE Birr SMS, verify recipient name and amount
+    from the SMS text immediately before/regardless of portal reachability.
+    Returns an error string if a clear mismatch is detected, otherwise None.
+    """
+    text = (raw_text or "").strip()
+    lower = text.lower()
+    # Only run SMS checks when it looks like a multi-word SMS, not a bare Txn ID or URL
+    if len(text.split()) < 4:
+        return None
+
+    if method == "telebirr" and ("ብር" in text or "telebirr" in lower or "ቴሌብር" in text):
+        m_amt = re.search(r"([0-9,]+(?:\.[0-9]+)?)\s*(?:ብር|birr|etb)\s*(?:በ|on)?", lower)
+        if m_amt:
+            sms_amt = float(m_amt.group(1).replace(",", ""))
+            if abs(sms_amt - float(expected_amount)) > 0.01:
+                return f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
+        exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+        if exp_name_clean and ("ውድ" in text or "dear" in lower) and exp_name_clean not in lower:
+            return f"Recipient name in SMS does not match '{expected_name}'."
+
+    if method == "cbe_birr" and ("sent" in lower or "txn id" in lower or "cbebirr" in lower):
+        m_amt = re.search(r"sent\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:br\.?|birr|etb)", lower)
+        if m_amt:
+            sms_amt = float(m_amt.group(1).replace(",", ""))
+            if abs(sms_amt - float(expected_amount)) > 0.01:
+                return f"Amount mismatch: SMS shows {sms_amt:.2f} ETB, you entered {expected_amount:.2f} ETB."
+        exp_name_clean = re.sub(r"\s+", " ", (expected_name or "").strip()).lower()
+        if exp_name_clean and " to " in lower and exp_name_clean not in lower:
+            return f"Recipient name in SMS does not match '{expected_name}'."
+
+    return None
+
+
 def _html_to_text(html_body: str) -> str:
     cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html_body, flags=re.IGNORECASE | re.DOTALL)
     cleaned = re.sub(r"<[^>]+>", " ", cleaned)
@@ -279,6 +319,10 @@ async def verify_and_record_deposit(
         expected_name = tb_name if method_norm == "telebirr" else cb_name
         expected_number = tb_number if method_norm == "telebirr" else cb_number
 
+        sms_err = _prevalidate_sms_if_present(raw_reference, method_norm, expected_name, amount)
+        if sms_err:
+            return {"ok": False, "error": sms_err}
+
         if receipt_url:
             target_url = receipt_url
         elif method_norm == "telebirr":
@@ -291,9 +335,17 @@ async def verify_and_record_deposit(
         portal_reachable = False
         verify_ok = False
         verify_reason = ""
+        req_headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
         try:
-            async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
-                resp = await client.get(target_url, headers={"User-Agent": "Mozilla/5.0"})
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(25.0, connect=10.0),
+                follow_redirects=True,
+            ) as client:
+                resp = await client.get(target_url, headers=req_headers)
             if resp.status_code == 200 and resp.content:
                 if method_norm == "telebirr":
                     portal_reachable = True
@@ -306,9 +358,11 @@ async def verify_and_record_deposit(
                         verify_ok, verify_reason = parse_cbebirr_receipt_pdf(
                             resp.content, txn_id, expected_name, expected_number, amount
                         )
+            else:
+                verify_reason = f"Portal HTTP {resp.status_code}"
         except Exception as exc:
             portal_reachable = False
-            verify_reason = str(exc)
+            verify_reason = f"Portal unreachable: {type(exc).__name__}"
 
         if portal_reachable and not verify_ok:
             return {"ok": False, "error": verify_reason}
@@ -388,7 +442,7 @@ async def verify_and_record_deposit(
             method=method_norm,
             reference_id=txn_id,
             status="pending",
-            admin_note="Receipt portal unreachable; awaiting manual review",
+            admin_note=verify_reason or "Receipt portal unreachable; awaiting manual review",
         )
         session.add(tx)
         await session.commit()
@@ -428,3 +482,64 @@ async def verify_and_record_deposit(
             "main_balance": user.main_balance,
             "message": f"Deposit #{tx.id} submitted for review (Txn ID: {txn_id}).",
         }
+
+
+async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tuple[bool, str]:
+    """Re-attempt live receipt portal verification for an existing pending deposit."""
+    from transactions_service import process_transaction_decision
+
+    async with async_session_maker() as session:
+        tx = await session.scalar(select(Transaction).where(Transaction.id == tx_id))
+        if tx is None:
+            return False, "Transaction not found."
+        if tx.type != "deposit" or tx.status != "pending":
+            return False, f"Transaction #{tx_id} is {tx.status}, not a pending deposit."
+
+        method_norm = (tx.method or "").strip().lower()
+        if method_norm not in ("telebirr", "cbe_birr") or not tx.reference_id:
+            return False, "Only TeleBirr / CBE Birr deposits with a Transaction ID can be re-verified."
+
+        tb_number = await get_setting_str(session, "telebirr_number", "0963236404")
+        tb_name = await get_setting_str(session, "telebirr_name", "Feraol")
+        cb_number = await get_setting_str(session, "cbe_birr_number", "0912616604")
+        cb_name = await get_setting_str(session, "cbe_birr_name", "Firaol")
+        tb_base = await get_setting_str(session, "telebirr_receipt_base_url", "https://transactioninfo.ethiotelecom.et")
+        cb_base = await get_setting_str(session, "cbebirr_receipt_base_url", "https://cbepay1.cbe.com.et")
+
+        txn_id = tx.reference_id.strip().upper()
+        expected_name = tb_name if method_norm == "telebirr" else cb_name
+        expected_number = tb_number if method_norm == "telebirr" else cb_number
+        if method_norm == "telebirr":
+            target_url = f"{tb_base.rstrip('/')}/receipt/{txn_id}"
+        else:
+            target_url = f"{cb_base.rstrip('/')}/aureceipt?TID={txn_id}&PH={normalize_phone_251(expected_number)}"
+        expected_amount = float(tx.amount)
+
+    req_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(25.0, connect=10.0),
+            follow_redirects=True,
+        ) as client:
+            resp = await client.get(target_url, headers=req_headers)
+    except Exception as exc:
+        return False, f"Portal still unreachable ({type(exc).__name__})."
+
+    if resp.status_code != 200 or not resp.content:
+        return False, f"Portal returned HTTP {resp.status_code}."
+
+    if method_norm == "telebirr":
+        ok, reason = parse_telebirr_receipt_html(resp.text, txn_id, expected_name, expected_number, expected_amount)
+    else:
+        if resp.content[:4] != b"%PDF" and "pdf" not in resp.headers.get("content-type", "").lower():
+            return False, "CBE Birr portal did not return a PDF receipt."
+        ok, reason = parse_cbebirr_receipt_pdf(resp.content, txn_id, expected_name, expected_number, expected_amount)
+
+    if ok:
+        decided, msg = await process_transaction_decision(tx_id, approve=True, bot=bot, admin_note=reason)
+        return decided, f"Auto-verified & approved #{tx_id} ({reason})" if decided else msg
+
+    return False, f"Verification mismatch: {reason}"

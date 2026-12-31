@@ -316,3 +316,10 @@ def test_deposit_extraction_and_telebirr_html_parser():
 
     ok_bad_name, _ = parse_telebirr_receipt_html(sample_html, "DLV4F4UUUK", "OtherPerson", "0963236404", 10.0)
     assert ok_bad_name is False
+
+    # 6. SMS pre-validation catches amount mismatch (e.g. 50 entered for 10 ETB SMS)
+    from deposit_verifier import _prevalidate_sms_if_present
+    assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", 10.0) is None
+    assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", 50.0) is not None
+    assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", 100.0) is None
+    assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", 50.0) is not None

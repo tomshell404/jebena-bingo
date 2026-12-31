@@ -50,12 +50,26 @@
                   </a>
                   <div class="text-[10px] jb-text-muted truncate mt-0.5">{{ tx.reference_id }}</div>
                 {% else %}
-                  <code class="jb-code px-2 py-0.5 rounded">{{ tx.reference_id }}</code>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <code class="jb-code px-2 py-0.5 rounded">{{ tx.reference_id }}</code>
+                    {% if tx.type == 'deposit' and tx.method == 'telebirr' %}
+                      <a href="{{ tb_base }}/receipt/{{ tx.reference_id }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold text-[11px]">
+                        🔗 Receipt ↗
+                      </a>
+                    {% elif tx.type == 'deposit' and tx.method == 'cbe_birr' %}
+                      <a href="{{ cb_base }}/aureceipt?TID={{ tx.reference_id }}&PH={{ cb_number_251 }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold text-[11px]">
+                        🔗 Receipt ↗
+                      </a>
+                    {% endif %}
+                  </div>
                 {% endif %}
               {% endif %}
               {% if tx.account_number %}
                 <div class="jb-text font-mono">{{ tx.account_number }}</div>
                 <div class="text-[11px] jb-text-muted">{{ tx.account_name }}</div>
+              {% endif %}
+              {% if tx.admin_note %}
+                <div class="text-[10px] jb-text-muted mt-1">{{ tx.admin_note }}</div>
               {% endif %}
             </td>
             <td class="pr-3">
@@ -69,7 +83,13 @@
             </td>
             <td class="py-2">
               {% if tx.status == 'pending' %}
-                <div class="flex gap-1.5">
+                <div class="flex flex-wrap gap-1.5">
+                  {% if tx.type == 'deposit' and tx.method in ('telebirr', 'cbe_birr') %}
+                    <form method="post" action="/admin/tx/{{ tx.id }}/reverify">
+                      <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />
+                      <button class="jb-btn-info px-2.5 py-1 rounded-lg" title="Re-check receipt portal">🔄 Re-verify</button>
+                    </form>
+                  {% endif %}
                   <form method="post" action="/admin/tx/{{ tx.id }}/decide">
                     <input type="hidden" name="decision" value="approve" />
                     <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />

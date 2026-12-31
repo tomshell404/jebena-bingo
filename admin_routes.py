@@ -19,7 +19,7 @@ from models import (
     Transaction,
     User,
 )
-from transactions_service import process_transaction_decision
+from transactions_service import get_setting_str, process_transaction_decision
 
 admin_router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -119,6 +119,11 @@ async def admin_transactions(
         if status_filter != "all":
             stmt = stmt.where(Transaction.status == status_filter)
         rows = (await session.execute(stmt.order_by(Transaction.id.desc()).limit(100))).all()
+        tb_base = await get_setting_str(session, "telebirr_receipt_base_url", "https://transactioninfo.ethiotelecom.et")
+        cb_base = await get_setting_str(session, "cbebirr_receipt_base_url", "https://cbepay1.cbe.com.et")
+        cb_number = await get_setting_str(session, "cbe_birr_number", "0912616604")
+        from deposit_verifier import normalize_phone_251
+        cb_number_251 = normalize_phone_251(cb_number)
 
     return templates.TemplateResponse(
         request,
@@ -128,9 +133,28 @@ async def admin_transactions(
             "pending_count": int(pending_count or 0),
             "status_filter": status_filter,
             "rows": rows,
+            "tb_base": tb_base.rstrip("/"),
+            "cb_base": cb_base.rstrip("/"),
+            "cb_number_251": cb_number_251,
             "flash": request.session.pop("flash", None),
         },
     )
+
+
+@admin_router.post("/tx/{tx_id}/reverify")
+async def admin_reverify_tx(
+    request: Request,
+    tx_id: int,
+    next_url: str = Form("/admin/transactions?status=pending"),
+):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    from deposit_verifier import reverify_pending_deposit
+
+    bot = getattr(request.app.state, "bot", None)
+    _, msg = await reverify_pending_deposit(tx_id, bot=bot)
+    request.session["flash"] = msg
+    return RedirectResponse(url=next_url, status_code=303)
 
 
 @admin_router.get("/users", response_class=HTMLResponse)

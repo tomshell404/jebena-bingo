@@ -592,6 +592,13 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
     if user is None:
         return
 
+    processing_text = (
+        "⏳ ክፍያዎን በማረጋገጥ ላይ ነን... እባክዎ ይጠብቁ።"
+        if lang == "am"
+        else "⏳ Verifying your deposit... Please wait."
+    )
+    status_msg = await message.answer(processing_text)
+
     result = await verify_and_record_deposit(
         user_id=user.id,
         method=method,
@@ -599,6 +606,11 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
         raw_reference=ref,
         bot=bot,
     )
+    try:
+        await status_msg.delete()
+    except Exception:
+        pass
+
     if not result.get("ok"):
         await message.answer(
             f"❌ {result.get('error', 'Deposit verification failed.')}",
