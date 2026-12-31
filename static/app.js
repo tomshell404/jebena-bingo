@@ -571,6 +571,8 @@
     const isPlaying = roomState.status === "playing";
     el("lobby-section").classList.toggle("hidden", isPlaying);
     el("home-live-arena").classList.toggle("hidden", !isPlaying);
+    const kpiCards = el("home-kpi-cards");
+    if (kpiCards) kpiCards.classList.toggle("hidden", isPlaying);
 
     const poolStr = Number(roomState.total_pool || 0).toFixed(2);
     el("ui-pool-amount").textContent = poolStr;
@@ -723,11 +725,11 @@
         const cell = document.createElement("div");
         cell.textContent = num;
         if (num === lastBall) {
-          cell.className = "py-[1px] leading-tight rounded jb-board-last";
+          cell.className = "flex items-center justify-center rounded jb-board-last";
         } else if (drawnSet.has(num)) {
-          cell.className = "py-[1px] leading-tight rounded jb-board-drawn";
+          cell.className = "flex items-center justify-center rounded jb-board-drawn";
         } else {
-          cell.className = `py-[1px] leading-tight rounded jb-board-cell ${colColors[col]}`;
+          cell.className = `flex items-center justify-center rounded jb-board-cell ${colColors[col]}`;
         }
         boardEl.appendChild(cell);
       }
@@ -752,19 +754,19 @@
     const compactHome = !whiteStyle;
     myCards.forEach((card) => {
       const wrapper = document.createElement("div");
-      wrapper.className = whiteStyle
-        ? "jb-paper-card rounded-xl p-1.5 space-y-1"
-        : `jb-card-inset rounded-xl p-1.5 space-y-1 ${myCards.length === 1 ? "col-span-2" : ""}`;
+      wrapper.className = compactHome
+        ? `jb-paper-card rounded-xl p-1 space-y-0.5 ${myCards.length === 1 ? "col-span-2" : ""}`
+        : "jb-paper-card rounded-xl p-1.5 space-y-1";
 
       const header = document.createElement("div");
       header.className = "flex items-center justify-between gap-1";
-      header.innerHTML = `<span class="text-[10px] font-black ${whiteStyle ? "text-slate-700" : "jb-text-gold"}">#${card.card_number}</span>`;
+      header.innerHTML = `<span class="text-[10px] font-black text-slate-700">#${card.card_number}</span>`;
 
       if (roomState.status === "playing") {
         const bingoBtn = document.createElement("button");
         bingoBtn.textContent = "BINGO!";
         bingoBtn.className = compactHome
-          ? "px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[9px] shadow active:scale-95"
+          ? "px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[8px] shadow active:scale-95"
           : "px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[10px] shadow active:scale-95";
         bingoBtn.onclick = () => {
           haptic("medium");
@@ -801,17 +803,11 @@
           const isMarked = isFree || (autoDaub ? drawnSet.has(val) : manualMarked.has(markKey));
 
           cell.textContent = isFree ? "★" : val;
-          if (whiteStyle) {
-            cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center ${
-              isMarked
-                ? "bg-slate-950 text-white shadow"
-                : "bg-slate-100 text-slate-800"
-            }`;
-          } else {
-            cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center tabular-nums ${
-              isMarked ? "jb-cell-marked" : "jb-cell-default"
-            }`;
-          }
+          cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center tabular-nums ${
+            isMarked
+              ? (isFree ? "bg-sky-500 text-white shadow-sm" : "bg-emerald-600 text-white shadow-sm")
+              : "bg-slate-100 text-slate-900"
+          }`;
 
           if (!isFree && !autoDaub) {
             cell.onclick = () => {
