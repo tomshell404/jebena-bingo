@@ -72,6 +72,7 @@ DEFAULT_SETTINGS = {
     "min_withdraw": str(settings.MIN_WITHDRAW_ETB),
     "welcome_bonus": str(settings.WELCOME_BONUS_ETB),
     "referral_bonus": str(settings.REFERRAL_BONUS_ETB),
+    "withdraw_registered_phone_only": "true",
 }
 
 
@@ -85,6 +86,12 @@ async def init_db() -> None:
             col_names = {c[1] for c in cols}
             if "password_hash" not in col_names:
                 await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN password_hash VARCHAR(256)")
+            if "withdrawable_balance" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN withdrawable_balance FLOAT NOT NULL DEFAULT 0.0")
+        else:
+            await conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS withdrawable_balance DOUBLE PRECISION NOT NULL DEFAULT 0.0"
+            )
 
     async with async_session_factory() as session:
         for key, value in DEFAULT_SETTINGS.items():

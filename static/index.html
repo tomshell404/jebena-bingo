@@ -545,17 +545,36 @@
         <h3 class="text-sm font-black jb-text-gold">💸 ገንዘብ ያውጡ (Withdraw)</h3>
         <button onclick="document.getElementById('modal-withdraw').classList.add('hidden')" class="jb-text-muted hover:opacity-80 text-base">✕</button>
       </div>
+      <div class="jb-card-inset rounded-xl p-2.5 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] jb-text-muted">ሊወጣ የሚችል (አሸናፊ ቀሪ ሂሳብ)</div>
+          <div class="text-[10px] jb-text-muted">Withdrawable Winnings Only</div>
+        </div>
+        <div id="wd-withdrawable-bal" class="text-sm font-black jb-text-gold tabular-nums">0.00 ETB</div>
+      </div>
+      <div id="wd-phone-lock-notice" class="hidden jb-alert-warning text-[11px] px-2.5 py-2 rounded-lg leading-snug">
+        ⚠️ ማሳሰቢያ: ለደህንነት ሲባል ገንዘብ ወጪ ማድረግ የሚቻለው ሲመዘገቡ በተጠቀሙበት ስልክ ቁጥር ብቻ ነው።
+      </div>
       <form id="form-withdraw" class="space-y-2.5">
         <div>
-          <label class="jb-text-muted">ወጪ ማድረጊያ ባንክ</label>
-          <select id="wd-method" class="jb-input w-full mt-1 px-3 py-2 rounded-xl">
-            <option value="telebirr">TeleBirr</option>
-            <option value="cbe_birr">CBE Birr</option>
-          </select>
+          <label class="jb-text-muted font-bold">ወጪ ማድረጊያ ባንክ</label>
+          <input type="hidden" id="wd-method" value="telebirr" />
+          <div role="radiogroup" aria-label="Withdraw Method" class="grid grid-cols-2 gap-2.5 mt-1.5">
+            <button type="button" id="wd-switch-telebirr" role="radio" aria-checked="true" data-method="telebirr"
+              class="wd-method-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-black text-xs transition border">
+              <span class="w-6 h-6 rounded-full bg-sky-500 text-white flex items-center justify-center font-black text-xs shadow-sm">t</span>
+              <span>TeleBirr</span>
+            </button>
+            <button type="button" id="wd-switch-cbe_birr" role="radio" aria-checked="false" data-method="cbe_birr"
+              class="wd-method-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-black text-xs transition border">
+              <span class="w-6 h-6 rounded-full bg-purple-700 text-white flex items-center justify-center font-black text-[9px] shadow-sm">CBE</span>
+              <span>CBE Birr</span>
+            </button>
+          </div>
         </div>
         <div>
-          <label class="jb-text-muted">ስልክ / የባንክ ሂሳብ ቁጥር</label>
-          <input id="wd-account" type="text" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+          <label class="jb-text-muted">ስልክ ቁጥር (Account Number)</label>
+          <input id="wd-account" type="text" required placeholder="09XXXXXXXX" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
         </div>
         <div>
           <label class="jb-text-muted">የባለቤቱ ስም</label>
@@ -565,7 +584,11 @@
           <label class="jb-text-muted">መጠን (ብር)</label>
           <input id="wd-amount" type="number" step="1" min="50" required placeholder="50" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
-        <button type="submit" class="jb-btn-gold w-full py-2.5 rounded-xl">ላክ (Submit)</button>
+        <div id="wd-feedback" role="alert" class="hidden rounded-xl px-3 py-2 text-[11px] font-bold"></div>
+        <div id="wd-processing" class="hidden jb-card-inset rounded-xl px-3 py-2 text-center font-bold jb-text-info animate-pulse">
+          ⏳ የወጪ ጥያቄዎን በማስገባት ላይ... (Submitting...)
+        </div>
+        <button id="btn-wd-submit" type="submit" class="jb-btn-gold w-full py-2.5 rounded-xl">ላክ (Submit)</button>
       </form>
     </div>
   </div>
@@ -700,7 +723,7 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=20"></script>
-  <script src="/static/app.js?v=20"></script>
+  <script src="/static/theme.js?v=21"></script>
+  <script src="/static/app.js?v=21"></script>
 </body>
 </html>

@@ -978,25 +978,122 @@
     }
   };
 
-  el("btn-open-withdraw").onclick = () => el("modal-withdraw").classList.remove("hidden");
+  function selectWithdrawMethod(method) {
+    el("wd-method").value = method;
+    document.querySelectorAll(".wd-method-btn").forEach((btn) => {
+      const active = btn.dataset.method === method;
+      btn.setAttribute("aria-checked", String(active));
+      if (active) {
+        btn.classList.add("bg-white", "text-slate-900", "shadow-md", "border-amber-400");
+        btn.classList.remove("jb-card-inset", "jb-text-secondary", "jb-border");
+      } else {
+        btn.classList.remove("bg-white", "text-slate-900", "shadow-md", "border-amber-400");
+        btn.classList.add("jb-card-inset", "jb-text-secondary", "jb-border");
+      }
+    });
+  }
+  document.querySelectorAll(".wd-method-btn").forEach((btn) => {
+    btn.onclick = () => selectWithdrawMethod(btn.dataset.method);
+  });
+  function showWithdrawFeedback(msg, isError) {
+    const fb = el("wd-feedback");
+    if (!fb) return;
+    if (!msg) {
+      fb.classList.add("hidden");
+      fb.textContent = "";
+      return;
+    }
+    fb.textContent = msg;
+    fb.className = isError
+      ? "rounded-xl px-3 py-2 text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/40"
+      : "rounded-xl px-3 py-2 text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/40";
+    fb.classList.remove("hidden");
+  }
+  function formatLocalEthPhone(raw) {
+    const d = (raw || "").replace(/\D+/g, "");
+    if (d.startsWith("251") && d.length === 12) return "0" + d.slice(3);
+    if (d.length === 9 && d.startsWith("9")) return "0" + d;
+    return d || (raw || "").trim();
+  }
+  el("btn-open-withdraw").onclick = async () => {
+    showWithdrawFeedback("", false);
+    selectWithdrawMethod(el("wd-method").value || "telebirr");
+    const [pmRes, meRes] = await Promise.all([
+      fetch("/api/payment-methods"),
+      fetch("/api/me", { headers: authHeaders() }),
+    ]);
+    const pm = await pmRes.json();
+    const me = meRes.ok ? await meRes.json() : currentUser;
+    const winBal = Number((me && me.withdrawable_balance) || 0);
+    el("wd-withdrawable-bal").textContent = `${winBal.toFixed(2)} ETB`;
+    if (pm.min_withdraw) el("wd-amount").min = String(pm.min_withdraw);
+    if (me && me.full_name && !el("wd-name").value) el("wd-name").value = me.full_name;
+
+    const regPhone = formatLocalEthPhone((me && me.phone_number) || "");
+    const locked = Boolean(pm.withdraw_registered_phone_only);
+    const accInput = el("wd-account");
+    const lockNotice = el("wd-phone-lock-notice");
+    if (locked) {
+      if (lockNotice) lockNotice.classList.remove("hidden");
+      accInput.value = regPhone;
+      accInput.readOnly = true;
+      accInput.classList.add("opacity-75", "cursor-not-allowed");
+    } else {
+      if (lockNotice) lockNotice.classList.add("hidden");
+      accInput.readOnly = false;
+      accInput.classList.remove("opacity-75", "cursor-not-allowed");
+      if (!accInput.value && regPhone) accInput.value = regPhone;
+    }
+    el("modal-withdraw").classList.remove("hidden");
+  };
   el("form-withdraw").onsubmit = async (e) => {
     e.preventDefault();
-    const res = await fetch("/api/wallet/withdraw", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        method: el("wd-method").value,
-        amount: Number(el("wd-amount").value),
-        account_number: el("wd-account").value,
-        account_name: el("wd-name").value,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) return showToast(data.detail || "Withdrawal failed", true);
-    el("modal-withdraw").classList.add("hidden");
-    showToast("Withdrawal request submitted!", false);
-    loadUser();
-    loadWallet();
+    const submitBtn = el("btn-wd-submit");
+    const procBox = el("wd-processing");
+    const origLabel = submitBtn ? submitBtn.textContent : "";
+    showWithdrawFeedback("", false);
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "⏳ በማስገባት ላይ... (Submitting...)";
+    }
+    if (procBox) procBox.classList.remove("hidden");
+    try {
+      const res = await fetch("/api/wallet/withdraw", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          method: el("wd-method").value,
+          amount: Number(el("wd-amount").value),
+          account_number: el("wd-account").value,
+          account_name: el("wd-name").value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const errMsg = `❌ ${data.detail || "Withdrawal failed"}`;
+        showWithdrawFeedback(errMsg, true);
+        showToast(errMsg, true);
+        return;
+      }
+      const okMsg = `✅ ${data.message || "Withdrawal request submitted!"}`;
+      showWithdrawFeedback(okMsg, false);
+      showToast(okMsg, false);
+      loadUser();
+      loadWallet();
+      setTimeout(() => {
+        el("modal-withdraw").classList.add("hidden");
+        el("form-withdraw").reset();
+        showWithdrawFeedback("", false);
+      }, 1400);
+    } catch (_err) {
+      showWithdrawFeedback("❌ Network error while submitting withdrawal.", true);
+    } finally {
+      if (procBox) procBox.classList.add("hidden");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origLabel;
+      }
+    }
   };
 
   // Promo, Change Password, Guide & Support Modals

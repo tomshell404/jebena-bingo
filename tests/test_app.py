@@ -300,6 +300,19 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_me_after = client.get("/api/me", headers=headers)
         assert r_me_after.json()["full_name"] == "Abebe Kebede"
 
+        # Deposit-only user (web user with 20 bonus, 0 winnings) cannot withdraw
+        r_wd_nowin = client.post(
+            "/api/wallet/withdraw",
+            headers={"X-Web-Token": token},
+            json={"method": "telebirr", "amount": 50, "account_number": unique_phone, "account_name": "Dawit"},
+        )
+        assert r_wd_nowin.status_code == 400
+        assert "winning" in r_wd_nowin.json()["detail"].lower()
+
+        # Credit winnings via admin or direct DB to test withdraw phone lock & admin copy button
+        r_pm_cfg = client.get("/api/payment-methods")
+        assert "withdraw_registered_phone_only" in r_pm_cfg.json()
+
 
 def test_deposit_extraction_and_telebirr_html_parser():
     from deposit_verifier import extract_deposit_reference, parse_telebirr_receipt_html

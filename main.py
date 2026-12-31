@@ -328,6 +328,7 @@ async def api_me(
         "is_registered": bool(user.phone_number),
         "language": user.language,
         "main_balance": user.main_balance,
+        "withdrawable_balance": user.withdrawable_balance,
         "bonus_balance": user.bonus_balance,
         "locked_balance": user.locked_balance,
         "bot_username": settings.BOT_USERNAME,
@@ -355,6 +356,7 @@ async def api_wallet(
         ).all()
     return {
         "main_balance": user.main_balance,
+        "withdrawable_balance": user.withdrawable_balance,
         "bonus_balance": user.bonus_balance,
         "locked_balance": user.locked_balance,
         "transactions": [
@@ -377,6 +379,9 @@ async def api_payment_methods():
         return {
             "min_deposit": await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB),
             "min_withdraw": await get_setting_float(session, "min_withdraw", settings.MIN_WITHDRAW_ETB),
+            "withdraw_registered_phone_only": (
+                await get_setting_str(session, "withdraw_registered_phone_only", "true")
+            ).lower() == "true",
             "methods": {
                 "telebirr": {
                     "label": "TeleBirr",
@@ -443,23 +448,58 @@ async def api_wallet_withdraw(
     if user is None:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
+    method_norm = (payload.method or "").strip().lower()
+    if method_norm not in ("telebirr", "cbe_birr"):
+        raise HTTPException(status_code=400, detail="Only TeleBirr and CBE Birr withdrawals are supported.")
+
     async with async_session_factory() as session:
         min_wd = await get_setting_float(session, "min_withdraw", settings.MIN_WITHDRAW_ETB)
         if payload.amount < min_wd:
             raise HTTPException(status_code=400, detail=f"Minimum withdrawal is {min_wd:.0f} ETB.")
         db_user = await session.scalar(select(User).where(User.id == user.id))
-        if db_user is None or db_user.main_balance < payload.amount:
-            raise HTTPException(status_code=400, detail="Insufficient Main Balance.")
+        if db_user is None:
+            raise HTTPException(status_code=404, detail="User not found.")
+        if db_user.withdrawable_balance < payload.amount or db_user.main_balance < payload.amount:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Only winning balance is withdrawable. Available winnings: {db_user.withdrawable_balance:.2f} ETB.",
+            )
+
+        reg_only = (
+            await get_setting_str(session, "withdraw_registered_phone_only", "true")
+        ).lower() == "true"
+        raw_acc = (payload.account_number or "").strip()
+        if reg_only:
+            reg_norm = normalize_eth_phone(db_user.phone_number or "")
+            if not reg_norm:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Please register your phone number first to withdraw.",
+                )
+            req_norm = normalize_eth_phone(raw_acc) if raw_acc else reg_norm
+            if not req_norm or req_norm != reg_norm:
+                raise HTTPException(
+                    status_code=400,
+                    detail="For security, withdrawals are only allowed to your registered phone number.",
+                )
+            final_account = reg_norm
+        else:
+            if not raw_acc:
+                raise HTTPException(status_code=400, detail="Please enter an account or phone number.")
+            final_account = normalize_eth_phone(raw_acc) or raw_acc
 
         db_user.main_balance = round(db_user.main_balance - payload.amount, 2)
+        db_user.withdrawable_balance = round(
+            max(0.0, db_user.withdrawable_balance - payload.amount), 2
+        )
         db_user.locked_balance = round(db_user.locked_balance + payload.amount, 2)
         tx = Transaction(
             user_id=db_user.id,
             type="withdrawal",
             amount=round(payload.amount, 2),
             balance_type="main",
-            method=payload.method,
-            account_number=payload.account_number.strip(),
+            method=method_norm,
+            account_number=final_account,
             account_name=(payload.account_name or db_user.full_name).strip(),
             status="pending",
         )
@@ -481,10 +521,10 @@ async def api_wallet_withdraw(
         admin_msg = (
             f"💸 <b>New Withdrawal Request #{tx.id}</b>\n"
             f"User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
-            f"Method: <b>{payload.method.upper()}</b>\n"
+            f"Method: <b>{method_norm.upper()}</b>\n"
             f"Amount: <b>{payload.amount:.2f} ETB</b>\n"
-            f"Account: <code>{payload.account_number}</code>\n"
-            f"Name: <b>{payload.account_name or user.full_name}</b>"
+            f"Account: <code>{final_account}</code>\n"
+            f"Name: <b>{tx.account_name}</b>"
         )
         for admin_id in settings.admin_id_list:
             try:
@@ -492,7 +532,13 @@ async def api_wallet_withdraw(
             except Exception:
                 pass
 
-    return {"ok": True, "tx_id": tx.id}
+    return {
+        "ok": True,
+        "tx_id": tx.id,
+        "main_balance": db_user.main_balance,
+        "withdrawable_balance": db_user.withdrawable_balance,
+        "message": f"Withdrawal request #{tx.id} submitted!",
+    }
 
 
 class WebPromoPayload(BaseModel):

@@ -103,6 +103,7 @@ async def process_transaction_decision(
                 tx.admin_note = admin_note
                 user.locked_balance = max(0.0, round(user.locked_balance - tx.amount, 2))
                 user.main_balance = round(user.main_balance + tx.amount, 2)
+                user.withdrawable_balance = round(user.withdrawable_balance + tx.amount, 2)
                 notify_user_text = t(lang, "withdraw_rejected_user", amount=tx.amount)
         else:
             return False, f"Unsupported transaction type: {tx.type}"

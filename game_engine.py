@@ -199,6 +199,7 @@ class BingoRoom:
                 paid_main = round(float(self.stake) - paid_bonus, 2)
                 user.bonus_balance = round(user.bonus_balance - paid_bonus, 2)
                 user.main_balance = round(user.main_balance - paid_main, 2)
+                user.withdrawable_balance = round(min(user.withdrawable_balance, user.main_balance), 2)
 
                 grid = generate_bingo_card()
                 game_card = GameCard(
@@ -376,6 +377,7 @@ class BingoRoom:
                 winner = await session.scalar(select(User).where(User.id == card_info["user_id"]))
                 if winner:
                     winner.main_balance = round(winner.main_balance + prize, 2)
+                    winner.withdrawable_balance = round(winner.withdrawable_balance + prize, 2)
                     session.add(
                         Transaction(
                             user_id=winner.id,

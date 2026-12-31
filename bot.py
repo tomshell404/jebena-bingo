@@ -667,7 +667,7 @@ async def handle_withdraw_start(message: Message, state: FSMContext) -> None:
 
     await state.set_state(WithdrawStates.entering_amount)
     await message.answer(
-        t(user.language, "withdraw_enter_amount", min_wd=min_wd, main=user.main_balance),
+        t(user.language, "withdraw_enter_amount", min_wd=min_wd, main=user.withdrawable_balance),
         parse_mode="HTML",
         reply_markup=cancel_keyboard(user.language),
     )
@@ -689,17 +689,21 @@ async def handle_withdraw_amount(message: Message, state: FSMContext) -> None:
         if amount < min_wd:
             await message.answer(t(lang, "withdraw_invalid_amount", min_wd=min_wd))
             return
-        if amount > user.main_balance:
-            await message.answer(t(lang, "withdraw_insufficient"))
+        if amount > user.withdrawable_balance or amount > user.main_balance:
+            err_win = (
+                f"❌ ወጪ ማድረግ የሚችሉት ያሸነፉትን ገንዘብ ብቻ ነው።\n💰 ሊወጣ የሚችል (አሸናፊ ቀሪ ሂሳብ): <b>{user.withdrawable_balance:.2f} ብር</b>"
+                if lang == "am"
+                else f"❌ Only winning balance is withdrawable.\n💰 Withdrawable Winnings: <b>{user.withdrawable_balance:.2f} ETB</b>"
+            )
+            await message.answer(err_win, parse_mode="HTML")
             return
 
     await state.update_data(amount=amount)
     await state.set_state(WithdrawStates.choosing_method)
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📱 Telebirr", callback_data="wd_method:telebirr")],
+            [InlineKeyboardButton(text="📱 TeleBirr", callback_data="wd_method:telebirr")],
             [InlineKeyboardButton(text="🏦 CBE Birr", callback_data="wd_method:cbe_birr")],
-            [InlineKeyboardButton(text="🏛️ CBE Bank", callback_data="wd_method:cbe")],
         ]
     )
     await message.answer(t(lang, "withdraw_choose_method"), reply_markup=kb)
@@ -709,13 +713,29 @@ async def handle_withdraw_amount(message: Message, state: FSMContext) -> None:
 async def handle_withdraw_method(callback: CallbackQuery, state: FSMContext) -> None:
     method = callback.data.split(":", 1)[1]
     await state.update_data(method=method)
-    await state.set_state(WithdrawStates.entering_account)
 
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.telegram_id == callback.from_user.id))
         lang = user.language if user else "am"
+        reg_only = (
+            await get_setting_str(session, "withdraw_registered_phone_only", "true")
+        ).lower() == "true"
 
     await callback.answer()
+    if reg_only and user and user.phone_number:
+        digits = "".join(ch for ch in user.phone_number if ch.isdigit())
+        if digits.startswith("251") and len(digits) == 12:
+            digits = "0" + digits[3:]
+        await state.update_data(account_number=digits)
+        await state.set_state(WithdrawStates.entering_name)
+        notice = (
+            f"⚠️ ማሳሰቢያ: ለደህንነት ሲባል ገንዘብ ወጪ ማድረግ የሚቻለው ሲመዘገቡ በተጠቀሙበት ስልክ ቁጥር ብቻ ነው።\n📱 ስልክ ቁጥር: <code>{digits}</code>\n\n"
+            + t(lang, "withdraw_enter_name")
+        )
+        await callback.message.answer(notice, parse_mode="HTML", reply_markup=cancel_keyboard(lang))
+        return
+
+    await state.set_state(WithdrawStates.entering_account)
     await callback.message.answer(
         t(lang, "withdraw_enter_account", method=method.upper()),
         reply_markup=cancel_keyboard(lang),
@@ -741,13 +761,14 @@ async def handle_withdraw_name(message: Message, state: FSMContext, bot: Bot) ->
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
         lang = user.language if user else "am"
-        if user.main_balance < amount:
+        if user.withdrawable_balance < amount or user.main_balance < amount:
             await state.clear()
             await message.answer(t(lang, "withdraw_insufficient"), reply_markup=main_menu_keyboard(lang))
             return
 
         # Lock funds
         user.main_balance = round(user.main_balance - amount, 2)
+        user.withdrawable_balance = round(max(0.0, user.withdrawable_balance - amount), 2)
         user.locked_balance = round(user.locked_balance + amount, 2)
         tx = Transaction(
             user_id=user.id,

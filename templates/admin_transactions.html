@@ -65,7 +65,12 @@
                 {% endif %}
               {% endif %}
               {% if tx.account_number %}
-                <div class="jb-text font-mono">{{ tx.account_number }}</div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="jb-text font-mono">{{ tx.account_number }}</span>
+                  <button type="button" onclick="copyWithdrawAccount(this, '{{ tx.account_number }}')" class="jb-btn-secondary px-2 py-0.5 rounded-md text-[10px] font-bold">
+                    📋 Copy
+                  </button>
+                </div>
                 <div class="text-[11px] jb-text-muted">{{ tx.account_name }}</div>
               {% endif %}
               {% if tx.admin_note %}
@@ -113,4 +118,14 @@
     <p class="text-xs jb-text-muted py-6 text-center">No {{ status_filter }} transactions found.</p>
   {% endif %}
 </section>
+<script>
+  function copyWithdrawAccount(btn, text) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(text).then(() => {
+      const orig = btn.textContent;
+      btn.textContent = "✓ Copied";
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    });
+  }
+</script>
 {% endblock %}

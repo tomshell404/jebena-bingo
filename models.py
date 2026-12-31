@@ -34,6 +34,7 @@ class User(Base):
     language: Mapped[str] = mapped_column(String(8), nullable=False, default="am")
 
     main_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    withdrawable_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     bonus_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     locked_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
