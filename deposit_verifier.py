@@ -327,6 +327,29 @@ def parse_cbebirr_receipt_pdf(
     return True, "Verified via CBE Birr receipt portal"
 
 
+async def _log_rejected_deposit(
+    session: Any,
+    user_id: int,
+    amount: float,
+    method: str,
+    ref_id: Optional[str],
+    reason: str,
+) -> None:
+    session.add(
+        Transaction(
+            user_id=user_id,
+            type="deposit",
+            amount=round(amount, 2),
+            balance_type="main",
+            method=method,
+            reference_id=(ref_id or "")[:120] or None,
+            status="rejected",
+            admin_note=reason[:240],
+        )
+    )
+    await session.commit()
+
+
 async def verify_and_record_deposit(
     user_id: int,
     method: str,
@@ -362,7 +385,9 @@ async def verify_and_record_deposit(
 
         txn_id, receipt_url, extract_err = extract_deposit_reference(raw_reference, method_norm, tb_base, cb_base)
         if extract_err or not txn_id:
-            return {"ok": False, "error": extract_err or "Invalid Transaction ID or receipt."}
+            err_msg = extract_err or "Invalid Transaction ID or receipt."
+            await _log_rejected_deposit(session, user.id, amount, method_norm, raw_reference[:64], err_msg)
+            return {"ok": False, "error_code": "invalid", "error": err_msg}
 
         # Duplicate check across approved & pending deposits
         dup_res = await session.execute(
@@ -373,11 +398,13 @@ async def verify_and_record_deposit(
             )
         )
         if dup_res.scalar_one_or_none() is not None:
+            dup_msg = f"Transaction ID {txn_id} has already been used."
+            await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, f"Duplicate: {dup_msg}")
             return {
                 "ok": False,
                 "error_code": "duplicate",
                 "txn_id": txn_id,
-                "error": f"Transaction ID {txn_id} has already been used.",
+                "error": dup_msg,
             }
 
         expected_name = tb_name if method_norm == "telebirr" else cb_name
@@ -385,7 +412,8 @@ async def verify_and_record_deposit(
 
         sms_err = _prevalidate_sms_if_present(raw_reference, method_norm, expected_name, expected_number, amount)
         if sms_err:
-            return {"ok": False, "error_code": "mismatch", "error": sms_err}
+            await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, sms_err)
+            return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": sms_err}
 
         if receipt_url:
             target_url = receipt_url
@@ -429,14 +457,16 @@ async def verify_and_record_deposit(
             verify_reason = f"Portal unreachable: {type(exc).__name__}"
 
         if portal_reachable and not verify_ok:
-            return {"ok": False, "error_code": "mismatch", "error": verify_reason}
+            await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, verify_reason)
+            return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": verify_reason}
 
         if not portal_reachable:
             sms_ok, sms_reason = _verify_sms_strict(
                 raw_reference, method_norm, expected_name, expected_number, amount
             )
             if not sms_ok:
-                return {"ok": False, "error_code": "unverified", "error": sms_reason}
+                await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, sms_reason)
+                return {"ok": False, "error_code": "unverified", "txn_id": txn_id, "error": sms_reason}
             verify_ok = True
             verify_reason = sms_reason
 

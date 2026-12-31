@@ -588,8 +588,8 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
         lang = user.language if user else "am"
 
-    await state.clear()
     if user is None:
+        await state.clear()
         return
 
     processing_text = (
@@ -622,13 +622,19 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
             )
         else:
             err_msg = f"❌ {result.get('error', 'Deposit verification failed.')}"
+        retry_hint = (
+            "\n\n🔄 እባክዎ ትክክለኛውን SMS / Transaction ID እንደገና ይላኩ ወይም ❌ ሰርዝ ይጫኑ።"
+            if lang == "am"
+            else "\n\n🔄 Please send the correct SMS / Transaction ID to retry, or tap Cancel."
+        )
         await message.answer(
-            err_msg,
-            reply_markup=main_menu_keyboard(lang),
+            err_msg + retry_hint,
+            reply_markup=cancel_keyboard(lang),
             parse_mode="HTML",
         )
         return
 
+    await state.clear()
     new_bal = float(result.get("main_balance", user.main_balance))
     txn_id = result.get("txn_id", "")
     success_msg = (

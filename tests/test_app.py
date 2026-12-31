@@ -286,6 +286,11 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         assert r_sms_dup.status_code == 400
         assert "already" in r_sms_dup.json()["detail"].lower()
 
+        # Rejected deposit attempt must be logged in Admin -> Rejected
+        r_rej = client.get("/admin/transactions?status=rejected")
+        assert r_rej.status_code == 200
+        assert unique_tid_sms in r_rej.text
+
 
 def test_deposit_extraction_and_telebirr_html_parser():
     from deposit_verifier import extract_deposit_reference, parse_telebirr_receipt_html

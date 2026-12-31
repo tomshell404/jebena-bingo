@@ -907,10 +907,25 @@
     navigator.clipboard.writeText(el("dep-agent-acc").textContent);
     showToast("Account copied!", false);
   };
+  function showDepositFeedback(msg, isError) {
+    const fb = el("dep-feedback");
+    if (!fb) return;
+    if (!msg) {
+      fb.classList.add("hidden");
+      fb.textContent = "";
+      return;
+    }
+    fb.textContent = msg;
+    fb.className = isError
+      ? "rounded-xl px-3 py-2 text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/40"
+      : "rounded-xl px-3 py-2 text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/40";
+    fb.classList.remove("hidden");
+  }
   el("btn-open-deposit").onclick = async () => {
     const res = await fetch("/api/payment-methods");
     paymentMethodsCache = await res.json();
     selectDepositMethod(el("dep-method").value || "telebirr");
+    showDepositFeedback("", false);
     el("modal-deposit").classList.remove("hidden");
   };
   el("form-deposit").onsubmit = async (e) => {
@@ -918,6 +933,7 @@
     const submitBtn = el("btn-dep-submit");
     const procBox = el("dep-processing");
     const origLabel = submitBtn ? submitBtn.textContent : "";
+    showDepositFeedback("", false);
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = "⏳ በማረጋገጥ ላይ... (Verifying...)";
@@ -934,13 +950,25 @@
         }),
       });
       const data = await res.json();
-      if (!res.ok) return showToast(data.detail || "Deposit failed", true);
-      el("modal-deposit").classList.add("hidden");
-      el("form-deposit").reset();
-      selectDepositMethod("telebirr");
-      showToast(data.message || "Deposit submitted!", false);
+      if (!res.ok) {
+        const errMsg = `❌ ${data.detail || "Deposit verification failed"}`;
+        showDepositFeedback(errMsg, true);
+        showToast(errMsg, true);
+        return;
+      }
+      const okMsg = `✅ ${data.message || "Deposit verified & credited!"}`;
+      showDepositFeedback(okMsg, false);
+      showToast(okMsg, false);
       loadUser();
       loadWallet();
+      setTimeout(() => {
+        el("modal-deposit").classList.add("hidden");
+        el("form-deposit").reset();
+        selectDepositMethod("telebirr");
+        showDepositFeedback("", false);
+      }, 1500);
+    } catch (_err) {
+      showDepositFeedback("❌ Network error while verifying deposit. Please try again.", true);
     } finally {
       if (procBox) procBox.classList.add("hidden");
       if (submitBtn) {
