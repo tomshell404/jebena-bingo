@@ -303,12 +303,16 @@
 
     <!-- TAB: PROFILE -->
     <div id="view-profile" class="hidden space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="text-sm font-black jb-text">👤 የእኔ ፕሮፋይል</div>
-        <div class="jb-segmented inline-flex rounded-lg p-0.5 text-[11px] font-bold">
-          <button id="btn-prof-account" data-active="true" class="jb-segmented-btn jb-segmented-btn-accent px-2.5 py-1 rounded-md">Account</button>
-          <button id="btn-prof-history" data-active="false" class="jb-segmented-btn jb-segmented-btn-accent px-2.5 py-1 rounded-md">Game History</button>
-        </div>
+      <div class="text-sm font-black jb-text text-center">👤 የእኔ ፕሮፋይል</div>
+
+      <button id="btn-prof-banner-history" type="button" class="jb-btn-gold w-full px-4 py-2.5 rounded-xl flex items-center justify-between text-xs shadow">
+        <span>📜 Game History (የጨዋታ ታሪክ)</span>
+        <span>›</span>
+      </button>
+
+      <div class="jb-segmented grid grid-cols-2 rounded-xl p-1 text-xs font-extrabold">
+        <button id="btn-prof-account" data-active="true" class="jb-segmented-btn jb-segmented-btn-accent py-2 rounded-lg">Account</button>
+        <button id="btn-prof-history" data-active="false" class="jb-segmented-btn jb-segmented-btn-accent py-2 rounded-lg">Game History</button>
       </div>
 
       <!-- Profile Sub-tab: Account -->
@@ -381,8 +385,12 @@
       </div>
 
       <!-- Profile Sub-tab: Game History -->
-      <div id="prof-tab-history" class="hidden jb-card rounded-2xl p-3">
-        <div id="game-history-list" class="space-y-2 text-xs jb-text-muted">Loading...</div>
+      <div id="prof-tab-history" class="hidden space-y-3">
+        <button id="btn-back-to-profile" type="button" class="jb-card-accent w-full px-4 py-2.5 rounded-xl flex items-center justify-between text-xs font-extrabold jb-text">
+          <span>← Back to Profile</span>
+          <span class="jb-text-muted">›</span>
+        </button>
+        <div id="game-history-list" class="space-y-3 text-xs jb-text-muted">Loading...</div>
       </div>
     </div>
   </main>
@@ -655,7 +663,7 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=16"></script>
-  <script src="/static/app.js?v=16"></script>
+  <script src="/static/theme.js?v=17"></script>
+  <script src="/static/app.js?v=17"></script>
 </body>
 </html>

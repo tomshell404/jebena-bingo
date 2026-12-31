@@ -607,6 +607,27 @@ async def api_change_password(
     return {"ok": True}
 
 
+def _min_remaining_to_win(grid: list, drawn: set) -> int:
+    if not grid or len(grid) != 5:
+        return 5
+
+    def unmarked(val) -> int:
+        return 0 if (val == "FREE" or val in drawn) else 1
+
+    best = 5
+    for r in range(5):
+        best = min(best, sum(unmarked(grid[r][c]) for c in range(5)))
+    for c in range(5):
+        best = min(best, sum(unmarked(grid[r][c]) for r in range(5)))
+    best = min(best, sum(unmarked(grid[i][i]) for i in range(5)))
+    best = min(best, sum(unmarked(grid[i][4 - i]) for i in range(5)))
+    best = min(
+        best,
+        unmarked(grid[0][0]) + unmarked(grid[0][4]) + unmarked(grid[4][0]) + unmarked(grid[4][4]),
+    )
+    return best
+
+
 @app.get("/api/profile/stats")
 async def api_profile_stats(
     x_telegram_init_data: Optional[str] = Header(default=None),
@@ -632,30 +653,48 @@ async def api_profile_stats(
                 Transaction.created_at >= week_ago,
             )
         )
-        recent_games = (
+        recent_rows = (
             await session.execute(
                 select(GameCard, GameRound)
                 .join(GameRound, GameCard.round_id == GameRound.id)
                 .where(GameCard.user_id == user.id)
-                .order_by(GameCard.id.desc())
-                .limit(20)
+                .order_by(GameRound.id.desc(), GameCard.card_number.asc())
+                .limit(80)
             )
         ).all()
+
+    eat_tz = timezone(timedelta(hours=3))
+    rounds_map = {}
+    for gc, gr in recent_rows:
+        entry = rounds_map.get(gr.id)
+        drawn_balls = list(gr.drawn_balls or [])
+        drawn_set = set(drawn_balls)
+        rem = _min_remaining_to_win(gc.grid_data, drawn_set)
+        if entry is None:
+            if len(rounds_map) >= 20:
+                continue
+            dt_src = gr.finished_at or gr.started_at or gr.created_at
+            ts_str = dt_src.astimezone(eat_tz).strftime("%d %b %Y, %H:%M:%S EAT") if dt_src else ""
+            rounds_map[gr.id] = {
+                "round_id": gr.id,
+                "stake": gr.stake_amount,
+                "status": gr.status,
+                "won": gr.winner_user_id == user.id,
+                "prize": round(float(gr.prize_amount or 0.0), 2) if gr.winner_user_id == user.id else 0.0,
+                "winner_count": 1 if gr.winner_user_id else 0,
+                "timestamp": ts_str,
+                "cards": [gc.card_number],
+                "called_numbers": drawn_balls,
+                "remaining_to_win": rem,
+            }
+        else:
+            entry["cards"].append(gc.card_number)
+            entry["remaining_to_win"] = min(entry["remaining_to_win"], rem)
 
     return {
         "tickets_week": int(tickets_week or 0),
         "won_week": round(float(won_week or 0.0), 2),
-        "games": [
-            {
-                "round_id": gr.id,
-                "card_number": gc.card_number,
-                "stake": gr.stake_amount,
-                "status": gr.status,
-                "won": gr.winner_user_id == user.id,
-                "prize": gr.prize_amount if gr.winner_user_id == user.id else 0.0,
-            }
-            for gc, gr in recent_games
-        ],
+        "games": list(rounds_map.values()),
     }
 
 

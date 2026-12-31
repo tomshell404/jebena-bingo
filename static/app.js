@@ -302,19 +302,59 @@
     el("p-won-week").textContent = `${data.won_week.toFixed(2)} ETB`;
     const hist = el("game-history-list");
     if (!data.games.length) {
-      hist.innerHTML = `<div class="text-center py-6 jb-text-muted">ታሪክ የለም (No games played yet)</div>`;
+      hist.innerHTML = `<div class="jb-card rounded-2xl text-center py-8 jb-text-muted">ታሪክ የለም (No games played yet)</div>`;
       return;
     }
     hist.innerHTML = data.games
-      .map((g) => `<div class="flex justify-between items-center py-2" style="border-bottom: 1px solid var(--jb-border-subtle);">
-        <div>
-          <div class="font-bold jb-text">Round #${g.round_id} • Card #${g.card_number}</div>
-          <div class="text-[10px] jb-text-muted">Stake: ${g.stake} ETB [${g.status}]</div>
-        </div>
-        <div class="font-black tabular-nums ${g.won ? "jb-text-accent" : "jb-text-muted"}">
-          ${g.won ? `+${g.prize.toFixed(2)} ETB` : "—"}
-        </div>
-      </div>`)
+      .map((g) => {
+        const isFinished = g.status === "finished";
+        const statusLabel = g.won
+          ? `Won (+${g.prize.toFixed(2)} ETB)`
+          : isFinished
+          ? "Lost"
+          : "Live";
+        const statusCls = g.won
+          ? "jb-text-accent"
+          : isFinished
+          ? "jb-text-danger"
+          : "jb-text-gold";
+        const remHtml = !g.won && isFinished && g.remaining_to_win > 0
+          ? `<div class="text-[10px] jb-text-danger font-semibold">${g.remaining_to_win} remaining to win a line</div>`
+          : "";
+        const winnerHtml = isFinished && g.winner_count > 0
+          ? `<div class="text-[10px] jb-text-muted">Winner Count: ${g.winner_count} Winner${g.winner_count > 1 ? "s" : ""}</div>`
+          : "";
+        const cardsStr = (g.cards || []).join(", ");
+        const ballsHtml = (g.called_numbers || []).length
+          ? g.called_numbers
+              .map(
+                (n) =>
+                  `<span class="jb-board-cell w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] font-bold jb-text-secondary tabular-nums" style="border: 1px solid var(--jb-border);">${n}</span>`
+              )
+              .join("")
+          : `<span class="text-[10px] jb-text-muted">No balls drawn yet</span>`;
+
+        return `<div class="jb-card rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-sm font-black jb-text-info tabular-nums">Round #${g.round_id}</div>
+            <div class="text-right">
+              <div class="text-xs font-black ${statusCls} tabular-nums">${statusLabel}</div>
+              ${remHtml}
+              ${winnerHtml}
+            </div>
+          </div>
+          <div class="text-[11px] jb-text-muted flex items-center gap-1.5 tabular-nums">
+            <span>🕒</span><span>${g.timestamp || "—"}</span>
+          </div>
+          <div class="text-[11px] jb-text-secondary">
+            Cards/Tickets Held: <b class="jb-text tabular-nums">${cardsStr}</b>
+          </div>
+          <div class="space-y-1.5 pt-0.5">
+            <div class="text-[11px] jb-text-muted font-semibold">Called Numbers</div>
+            <div class="flex flex-wrap gap-1">${ballsHtml}</div>
+          </div>
+        </div>`;
+      })
       .join("");
   }
 
@@ -822,19 +862,18 @@
   };
 
   // Profile sub-tabs & actions
-  el("btn-prof-account").onclick = () => {
-    el("prof-tab-account").classList.remove("hidden");
-    el("prof-tab-history").classList.add("hidden");
-    el("btn-prof-account").setAttribute("data-active", "true");
-    el("btn-prof-history").setAttribute("data-active", "false");
-  };
-  el("btn-prof-history").onclick = () => {
-    el("prof-tab-account").classList.add("hidden");
-    el("prof-tab-history").classList.remove("hidden");
-    el("btn-prof-history").setAttribute("data-active", "true");
-    el("btn-prof-account").setAttribute("data-active", "false");
-    loadProfileStats();
-  };
+  function setProfileSubTab(tab) {
+    const isHist = tab === "history";
+    el("prof-tab-account").classList.toggle("hidden", isHist);
+    el("prof-tab-history").classList.toggle("hidden", !isHist);
+    el("btn-prof-account").setAttribute("data-active", String(!isHist));
+    el("btn-prof-history").setAttribute("data-active", String(isHist));
+    if (isHist) loadProfileStats();
+  }
+  el("btn-prof-account").onclick = () => setProfileSubTab("account");
+  el("btn-prof-history").onclick = () => setProfileSubTab("history");
+  el("btn-prof-banner-history").onclick = () => setProfileSubTab("history");
+  el("btn-back-to-profile").onclick = () => setProfileSubTab("account");
   el("btn-copy-share").onclick = () => {
     navigator.clipboard.writeText(el("p-share-link").value);
     showToast("Referral link copied!", false);
