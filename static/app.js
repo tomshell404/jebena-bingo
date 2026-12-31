@@ -466,7 +466,11 @@
     } else if (data.type === "claim_card_result") {
       if (!data.ok) {
         haptic("error");
-        showToast(data.message, true);
+        if ((data.message || "").toLowerCase().includes("maximum 4") || (data.message || "").includes("4")) {
+          el("modal-max-cards").classList.remove("hidden");
+        } else {
+          showToast(data.message, true);
+        }
         return;
       }
       haptic("medium");
@@ -619,10 +623,14 @@
         btn.disabled = true;
       } else {
         btn.className = `h-8 rounded-lg text-[11px] font-bold jb-tile ${
-          maxReached ? "jb-tile-disabled" : ""
+          maxReached ? "jb-tile-disabled opacity-50" : ""
         }`;
-        btn.disabled = maxReached;
         btn.onclick = () => {
+          if (maxReached) {
+            haptic("error");
+            el("modal-max-cards").classList.remove("hidden");
+            return;
+          }
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ action: "claim_card", card_number: i }));
           }
@@ -665,15 +673,15 @@
             row
               .map((val) =>
                 val === "FREE"
-                  ? `<div class="h-4 flex items-center justify-center text-sky-500 text-[9px]">★</div>`
-                  : `<div class="h-4 flex items-center justify-center text-[9px] font-extrabold text-slate-800">${val}</div>`
+                  ? `<div class="h-3.5 flex items-center justify-center text-sky-500 text-[8px]">★</div>`
+                  : `<div class="h-3.5 flex items-center justify-center text-[8px] font-extrabold text-slate-800">${val}</div>`
               )
               .join("")
           )
           .join("");
-        return `<div class="w-28 shrink-0 jb-paper-card rounded-xl p-1.5">
-          <div class="text-center text-[10px] font-black text-slate-700 mb-0.5">#${card.card_number}</div>
-          <div class="grid grid-cols-5 gap-0.5 text-center text-[8px] font-black text-white mb-0.5">
+        return `<div class="w-full jb-paper-card rounded-lg p-1">
+          <div class="text-center text-[9px] font-black text-slate-700 leading-tight">#${card.card_number}</div>
+          <div class="grid grid-cols-5 gap-0.5 text-center text-[7px] font-black text-white my-0.5">
             <div class="bg-sky-500 rounded-sm">B</div>
             <div class="bg-indigo-500 rounded-sm">I</div>
             <div class="bg-purple-500 rounded-sm">N</div>
@@ -715,11 +723,11 @@
         const cell = document.createElement("div");
         cell.textContent = num;
         if (num === lastBall) {
-          cell.className = "py-0.5 rounded jb-board-last";
+          cell.className = "py-[1px] leading-tight rounded jb-board-last";
         } else if (drawnSet.has(num)) {
-          cell.className = "py-0.5 rounded jb-board-drawn";
+          cell.className = "py-[1px] leading-tight rounded jb-board-drawn";
         } else {
-          cell.className = `py-0.5 rounded jb-board-cell ${colColors[col]}`;
+          cell.className = `py-[1px] leading-tight rounded jb-board-cell ${colColors[col]}`;
         }
         boardEl.appendChild(cell);
       }
@@ -736,25 +744,28 @@
     const drawnSet = new Set(roomState.drawn_balls || []);
 
     if (myCards.length === 0) {
-      container.innerHTML = `<div class="text-xs jb-text-muted text-center py-6">እስካሁን ካርቴላ አልገዙም (No card selected).</div>`;
+      container.innerHTML = `<div class="col-span-2 text-xs jb-text-muted text-center py-6">እስካሁን ካርቴላ አልገዙም (No card selected).</div>`;
       return;
     }
 
     container.innerHTML = "";
+    const compactHome = !whiteStyle;
     myCards.forEach((card) => {
       const wrapper = document.createElement("div");
       wrapper.className = whiteStyle
-        ? "jb-paper-card rounded-2xl p-2.5 space-y-1.5"
-        : "jb-card-inset rounded-xl p-2 space-y-1.5";
+        ? "jb-paper-card rounded-xl p-1.5 space-y-1"
+        : `jb-card-inset rounded-xl p-1.5 space-y-1 ${myCards.length === 1 ? "col-span-2" : ""}`;
 
       const header = document.createElement("div");
-      header.className = "flex items-center justify-between";
-      header.innerHTML = `<span class="text-[11px] font-black ${whiteStyle ? "text-slate-700" : "jb-text-gold"}">#${card.card_number}</span>`;
+      header.className = "flex items-center justify-between gap-1";
+      header.innerHTML = `<span class="text-[10px] font-black ${whiteStyle ? "text-slate-700" : "jb-text-gold"}">#${card.card_number}</span>`;
 
       if (roomState.status === "playing") {
         const bingoBtn = document.createElement("button");
         bingoBtn.textContent = "BINGO!";
-        bingoBtn.className = "px-3 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[11px] shadow active:scale-95";
+        bingoBtn.className = compactHome
+          ? "px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[9px] shadow active:scale-95"
+          : "px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[10px] shadow active:scale-95";
         bingoBtn.onclick = () => {
           haptic("medium");
           ws.send(JSON.stringify({ action: "claim_bingo", card_number: card.card_number }));
@@ -764,7 +775,7 @@
       wrapper.appendChild(header);
 
       const letters = document.createElement("div");
-      letters.className = "grid grid-cols-5 gap-1 text-center text-[10px] font-black text-white";
+      letters.className = "grid grid-cols-5 gap-0.5 text-center text-[8px] font-black text-white";
       [
         ["B", "bg-sky-500"],
         ["I", "bg-indigo-500"],
@@ -773,14 +784,15 @@
         ["O", "bg-orange-500"],
       ].forEach(([l, bg]) => {
         const d = document.createElement("div");
-        d.className = `${bg} rounded py-0.5`;
+        d.className = `${bg} rounded-sm py-[1px]`;
         d.textContent = l;
         letters.appendChild(d);
       });
       wrapper.appendChild(letters);
 
       const gridEl = document.createElement("div");
-      gridEl.className = "grid grid-cols-5 gap-1";
+      gridEl.className = "grid grid-cols-5 gap-0.5";
+      const cellHeight = compactHome ? (myCards.length === 1 ? "h-6 text-[10px]" : "h-[19px] text-[8px]") : "h-6 text-[10px]";
       card.grid.forEach((row) => {
         row.forEach((val) => {
           const cell = document.createElement("button");
@@ -790,13 +802,13 @@
 
           cell.textContent = isFree ? "★" : val;
           if (whiteStyle) {
-            cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center ${
+            cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center ${
               isMarked
                 ? "bg-slate-950 text-white shadow"
                 : "bg-slate-100 text-slate-800"
             }`;
           } else {
-            cell.className = `bingo-cell h-8 rounded-lg font-extrabold text-xs flex items-center justify-center tabular-nums ${
+            cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center tabular-nums ${
               isMarked ? "jb-cell-marked" : "jb-cell-default"
             }`;
           }

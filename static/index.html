@@ -121,12 +121,12 @@
         <div id="card-grid-700" class="grid grid-cols-10 gap-1"></div>
 
         <!-- Bottom-Up Selected Cards Rollup Tray -->
-        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-20 jb-tray backdrop-blur-md rounded-t-2xl p-2.5 animate-tray">
-          <div class="flex items-center justify-between text-xs mb-2">
-            <span class="font-bold jb-text-secondary">የመረጧቸው ካርቴላዎች: <b id="tray-cards-count" class="jb-text-accent">0</b></span>
+        <div id="lobby-selected-tray" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 w-[calc(100%-1rem)] max-w-md z-20 jb-tray backdrop-blur-md rounded-t-2xl p-2 animate-tray">
+          <div class="flex items-center justify-between text-[11px] mb-1.5">
+            <span class="font-bold jb-text-secondary">የመረጧቸው ካርቴላዎች: <b id="tray-cards-count" class="jb-text-accent">0</b>/4</span>
             <span id="tray-total-stake" class="font-black jb-text-accent tabular-nums">0 ETB</span>
           </div>
-          <div id="lobby-selected-cards" class="flex gap-2 overflow-x-auto pb-1"></div>
+          <div id="lobby-selected-cards" class="grid grid-cols-4 gap-1"></div>
         </div>
 
         <!-- Floating Live Pool Pill -->
@@ -141,67 +141,66 @@
       </section>
 
       <!-- Live Game Arena (shown automatically inside Home when status === 'playing') -->
-      <section id="home-live-arena" class="hidden space-y-2.5">
-        <!-- 4-Card Top Game Stats -->
-        <div class="grid grid-cols-4 gap-1.5">
-          <div class="jb-card rounded-xl p-2 text-center">
-            <div class="text-[9px] jb-text-muted">#ዙር (Round)</div>
-            <div id="ui-g-round" class="text-xs font-black jb-text mt-0.5 tabular-nums">#1</div>
+      <section id="home-live-arena" class="hidden space-y-1.5">
+        <!-- Compact 4-Stat Bar -->
+        <div class="grid grid-cols-4 gap-1">
+          <div class="jb-card rounded-lg px-1.5 py-1 text-center">
+            <div class="text-[8px] jb-text-muted">#ዙር</div>
+            <div id="ui-g-round" class="text-[11px] font-black jb-text tabular-nums">#1</div>
           </div>
-          <div class="jb-card rounded-xl p-2 text-center">
-            <div class="text-[9px] jb-text-muted">መወራረጃ</div>
-            <div id="ui-g-stake" class="text-xs font-black jb-text mt-0.5 tabular-nums">10.00</div>
+          <div class="jb-card rounded-lg px-1.5 py-1 text-center">
+            <div class="text-[8px] jb-text-muted">መወራረጃ</div>
+            <div id="ui-g-stake" class="text-[11px] font-black jb-text tabular-nums">10.00</div>
           </div>
-          <div class="jb-card-info rounded-xl p-2 text-center">
-            <div class="text-[9px] jb-text-info font-bold">ሽልማት (Prize)</div>
-            <div id="ui-g-prize" class="text-xs font-black jb-text-info mt-0.5 tabular-nums">0.00</div>
+          <div class="jb-card-info rounded-lg px-1.5 py-1 text-center">
+            <div class="text-[8px] jb-text-info font-bold">ሽልማት</div>
+            <div id="ui-g-prize" class="text-[11px] font-black jb-text-info tabular-nums">0.00</div>
           </div>
-          <div class="jb-card rounded-xl p-2 text-center">
-            <div class="text-[9px] jb-text-muted">እጣ (Balls)</div>
-            <div id="ui-g-balls" class="text-xs font-black jb-text mt-0.5 tabular-nums">0/75</div>
+          <div class="jb-card rounded-lg px-1.5 py-1 text-center">
+            <div class="text-[8px] jb-text-muted">እጣ</div>
+            <div id="ui-g-balls" class="text-[11px] font-black jb-text tabular-nums">0/75</div>
           </div>
         </div>
 
-        <!-- Recent Balls Strip -->
-        <div class="jb-card rounded-2xl px-3 py-2 flex items-center gap-1.5 overflow-x-auto min-h-[48px]">
-          <div id="recent-balls-strip" class="flex items-center gap-1.5"></div>
+        <!-- Compact Recent Balls Strip -->
+        <div class="jb-card rounded-xl px-2 py-1 flex items-center gap-1 overflow-x-auto min-h-[34px]">
+          <div id="recent-balls-strip" class="flex items-center gap-1"></div>
         </div>
 
-        <!-- 2-Column Master Board + Current Ball & My Ticket -->
-        <div class="grid grid-cols-12 gap-2 items-start">
+        <!-- 2-Column Master Board + Current Ball & My Ticket (Single-View Fit) -->
+        <div class="grid grid-cols-12 gap-1.5 items-start">
           <!-- Left: 75-Ball Master Board (5 cols) -->
-          <div class="col-span-5 jb-card rounded-xl p-1.5">
-            <div class="grid grid-cols-5 gap-0.5 text-center text-[10px] font-black mb-1">
+          <div class="col-span-5 jb-card rounded-xl p-1">
+            <div class="grid grid-cols-5 gap-0.5 text-center text-[9px] font-black mb-0.5">
               <div class="bg-sky-600 text-white rounded py-0.5">B</div>
               <div class="bg-indigo-600 text-white rounded py-0.5">I</div>
               <div class="bg-purple-600 text-white rounded py-0.5">N</div>
               <div class="bg-emerald-600 text-white rounded py-0.5">G</div>
               <div class="bg-orange-600 text-white rounded py-0.5">O</div>
             </div>
-            <div id="master-board-75" class="grid grid-cols-5 gap-0.5 text-center text-[10px] font-bold"></div>
+            <div id="master-board-75" class="grid grid-cols-5 gap-0.5 text-center text-[9px] font-bold"></div>
           </div>
 
-          <!-- Right: Current Ball + Controls + My Ticket (7 cols) -->
-          <div class="col-span-7 space-y-2">
-            <div class="jb-card rounded-2xl p-2.5 flex items-center justify-between">
-              <div class="w-3"></div>
-              <div id="current-ball-circle" class="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 border-4 border-white/90 glow-ball flex items-center justify-center">
-                <span id="current-ball-label" class="text-sm font-black text-slate-950 tabular-nums">--</span>
+          <!-- Right: Current Ball + Controls + My Ticket 2x2 Grid (7 cols) -->
+          <div class="col-span-7 space-y-1.5">
+            <div class="jb-card rounded-xl px-2 py-1.5 flex items-center justify-between">
+              <div class="text-[9px] font-extrabold jb-text-accent" id="lbl-my-ticket">የእኔ ካርቴላ</div>
+              <div id="current-ball-circle" class="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 border-2 border-white/90 glow-ball flex items-center justify-center">
+                <span id="current-ball-label" class="text-[11px] font-black text-slate-950 tabular-nums">--</span>
               </div>
-              <div class="flex flex-col gap-1.5">
-                <button id="btn-voice-mode" title="Voice" class="jb-btn-secondary w-8 h-8 rounded-full flex items-center justify-center text-xs">
+              <div class="flex items-center gap-1">
+                <button id="btn-voice-mode" title="Voice" class="jb-btn-secondary w-7 h-7 rounded-full flex items-center justify-center text-[11px]">
                   🔊
                 </button>
-                <button id="btn-daub-mode" title="Auto-Daub" class="jb-pill-play w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black">
+                <button id="btn-daub-mode" title="Auto-Daub" class="jb-pill-play w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-black">
                   AUTO
                 </button>
               </div>
             </div>
 
-            <div class="jb-card rounded-2xl p-2.5 space-y-2 min-h-[240px]">
-              <div class="text-[11px] font-extrabold jb-text-accent" id="lbl-my-ticket">የእኔ ካርቴላ (My Ticket)</div>
-              <div id="my-cards-container" class="space-y-2.5">
-                <div class="text-xs jb-text-muted text-center py-6">No active card in this round.</div>
+            <div class="jb-card rounded-xl p-1.5">
+              <div id="my-cards-container" class="grid grid-cols-2 gap-1.5">
+                <div class="col-span-2 text-[11px] jb-text-muted text-center py-6">No active card in this round.</div>
               </div>
             </div>
           </div>
@@ -209,50 +208,42 @@
       </section>
     </div>
 
-    <!-- TAB: TICKET (Dedicated My Cartelas + Collapsible Master Board) -->
-    <div id="view-ticket" class="hidden space-y-3">
+    <!-- TAB: TICKET (Dedicated My Cartelas 2x2 Single-View + Collapsible Master Board) -->
+    <div id="view-ticket" class="hidden space-y-2">
       <div class="flex items-center justify-between">
-        <div class="text-base font-black jb-text-accent">የእኔ ካርቴላዎች</div>
-        <div class="text-right space-y-0.5">
-          <div class="text-[11px] font-bold jb-text-secondary tabular-nums">BALLS: <span id="t-balls">0/75</span></div>
-          <div class="jb-pill-info px-2.5 py-0.5 rounded-lg text-[11px] font-black tabular-nums">
+        <div class="text-sm font-black jb-text-accent">የእኔ ካርቴላዎች (<span id="t-cards-count">0</span>/4)</div>
+        <div class="flex items-center gap-1.5">
+          <div class="text-[10px] font-bold jb-text-secondary tabular-nums">BALLS: <span id="t-balls">0/75</span></div>
+          <div class="jb-pill-info px-2 py-0.5 rounded-lg text-[10px] font-black tabular-nums">
             PRIZE: <span id="t-prize">0.00</span> ETB
           </div>
         </div>
       </div>
 
       <!-- Current Ball + Recent Strip -->
-      <div class="jb-card rounded-2xl p-2.5 flex items-center gap-2.5 overflow-x-auto">
-        <div class="w-11 h-11 rounded-full jb-card-accent glow-ball flex items-center justify-center shrink-0">
-          <span id="t-current-ball" class="text-xs font-black jb-text tabular-nums">--</span>
+      <div class="jb-card rounded-xl p-1.5 flex items-center gap-2 overflow-x-auto">
+        <div class="w-9 h-9 rounded-full jb-card-accent glow-ball flex items-center justify-center shrink-0">
+          <span id="t-current-ball" class="text-[10px] font-black jb-text tabular-nums">--</span>
         </div>
-        <div id="t-recent-strip" class="flex items-center gap-1.5"></div>
-      </div>
-
-      <!-- Collapsible Master Board Toggle -->
-      <div class="text-center">
-        <button id="btn-toggle-ticket-board" class="jb-card-accent px-4 py-2 rounded-xl text-xs font-bold jb-text inline-flex items-center gap-2">
-          <span>👁️ ሙሉ ቦርድ እይ (Master Board)</span>
+        <div id="t-recent-strip" class="flex items-center gap-1"></div>
+        <button id="btn-toggle-ticket-board" class="ml-auto shrink-0 jb-card-accent px-2.5 py-1.5 rounded-lg text-[10px] font-bold jb-text inline-flex items-center gap-1">
+          <span>👁️ Board</span>
           <span id="t-board-arrow">▼</span>
         </button>
       </div>
 
-      <div id="t-master-board-wrap" class="hidden jb-card rounded-2xl p-2.5">
-        <div class="grid grid-cols-5 gap-1 text-center text-[11px] font-black mb-1.5">
+      <div id="t-master-board-wrap" class="hidden jb-card rounded-xl p-2">
+        <div class="grid grid-cols-5 gap-0.5 text-center text-[10px] font-black mb-1">
           <div class="bg-sky-600 text-white rounded py-0.5">B</div>
           <div class="bg-indigo-600 text-white rounded py-0.5">I</div>
           <div class="bg-purple-600 text-white rounded py-0.5">N</div>
           <div class="bg-emerald-600 text-white rounded py-0.5">G</div>
           <div class="bg-orange-600 text-white rounded py-0.5">O</div>
         </div>
-        <div id="t-master-board-75" class="grid grid-cols-5 gap-1 text-center text-[11px] font-bold"></div>
+        <div id="t-master-board-75" class="grid grid-cols-5 gap-0.5 text-center text-[9px] font-bold"></div>
       </div>
 
-      <div class="text-center text-xs jb-text-muted font-bold">
-        የገዙት ካርቴላ ብዛት: <span id="t-cards-count" class="jb-text">0</span>
-      </div>
-
-      <div id="t-my-cards-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      <div id="t-my-cards-container" class="grid grid-cols-2 gap-2"></div>
     </div>
 
     <!-- TAB: WALLET -->
@@ -723,7 +714,22 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=22"></script>
-  <script src="/static/app.js?v=22"></script>
+  <!-- Maximum 4 Cards Popup Modal -->
+  <div id="modal-max-cards" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-xs rounded-2xl p-5 space-y-3 text-center">
+      <div class="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl mx-auto">⚠️</div>
+      <h3 class="text-sm font-black jb-text-gold">ከፍተኛው 4 ካርቴላ (Maximum 4 Cards)</h3>
+      <p class="text-xs jb-text-secondary leading-relaxed">
+        በአንድ ጨዋታ መምረጥ የሚቻለው ቢበዛ 4 ካርቴላዎችን ብቻ ነው።<br/>
+        <span class="jb-text-muted">Maximum 4 cards per round.</span>
+      </p>
+      <button type="button" onclick="document.getElementById('modal-max-cards').classList.add('hidden')" class="jb-btn-gold w-full py-2.5 rounded-xl text-xs font-black">
+        እሺ (OK)
+      </button>
+    </div>
+  </div>
+
+  <script src="/static/theme.js?v=23"></script>
+  <script src="/static/app.js?v=23"></script>
 </body>
 </html>
