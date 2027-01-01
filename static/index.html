@@ -140,9 +140,9 @@
       </section>
 
       <!-- Live Game Arena (shown automatically inside Home when status === 'playing') -->
-      <section id="home-live-arena" class="hidden space-y-1.5">
+      <section id="home-live-arena" class="hidden jb-arena-fill flex flex-col gap-1.5">
         <!-- Compact 4-Stat Bar -->
-        <div class="grid grid-cols-4 gap-1">
+        <div class="grid grid-cols-4 gap-1 shrink-0">
           <div class="jb-card rounded-lg px-1.5 py-1 text-center">
             <div class="text-[8px] jb-text-muted">#ዙር</div>
             <div id="ui-g-round" class="text-[11px] font-black jb-text tabular-nums">#1</div>
@@ -162,44 +162,45 @@
         </div>
 
         <!-- Compact Recent Balls Strip -->
-        <div class="jb-card rounded-xl px-2 py-1 flex items-center gap-1 overflow-x-auto min-h-[34px]">
-          <div id="recent-balls-strip" class="flex items-center gap-1"></div>
+        <div class="jb-card rounded-xl px-2 py-1 flex items-center gap-1 overflow-x-auto min-h-[38px] shrink-0">
+          <div id="recent-balls-strip" class="flex items-center gap-1.5"></div>
         </div>
 
-        <!-- 2-Column Master Board + Current Ball & My Ticket (Full-Height Stretched Single-View) -->
-        <div class="grid grid-cols-12 gap-1.5 items-stretch">
+        <!-- 2-Column Master Board + Current Ball & My Ticket (Full-Viewport Stretched) -->
+        <div class="flex-1 min-h-0 grid grid-cols-12 gap-1.5 items-stretch">
           <!-- Left: 75-Ball Master Board stretched to full height (5 cols) -->
-          <div class="col-span-5 jb-card rounded-xl p-1 flex flex-col">
-            <div class="grid grid-cols-5 gap-0.5 text-center text-[9px] font-black mb-0.5 shrink-0">
-              <div class="bg-sky-600 text-white rounded py-0.5">B</div>
-              <div class="bg-indigo-600 text-white rounded py-0.5">I</div>
-              <div class="bg-purple-600 text-white rounded py-0.5">N</div>
-              <div class="bg-emerald-600 text-white rounded py-0.5">G</div>
-              <div class="bg-orange-600 text-white rounded py-0.5">O</div>
+          <div class="col-span-5 jb-card rounded-2xl p-1 flex flex-col">
+            <div class="grid grid-cols-5 gap-0.5 text-center text-[9px] font-black mb-1 shrink-0">
+              <div class="bg-sky-600 text-white rounded py-0.5 shadow-sm">B</div>
+              <div class="bg-indigo-600 text-white rounded py-0.5 shadow-sm">I</div>
+              <div class="bg-purple-600 text-white rounded py-0.5 shadow-sm">N</div>
+              <div class="bg-emerald-600 text-white rounded py-0.5 shadow-sm">G</div>
+              <div class="bg-orange-600 text-white rounded py-0.5 shadow-sm">O</div>
             </div>
-            <div id="master-board-75" class="flex-1 grid grid-cols-5 gap-0.5 text-center text-[9px] font-bold" style="grid-template-rows: repeat(15, minmax(0, 1fr));"></div>
+            <div id="master-board-75" class="flex-1 grid grid-cols-5 gap-0.5 text-center text-[10px] font-bold" style="grid-template-rows: repeat(15, minmax(0, 1fr));"></div>
           </div>
 
-          <!-- Right: Current Ball + Controls + My Ticket 2x2 Paper Cards (7 cols) -->
+          <!-- Right: Current Ball Spotlight + Controls + My Ticket 2x2 Paper Cards (7 cols) -->
           <div class="col-span-7 flex flex-col gap-1.5">
-            <div class="jb-card rounded-xl px-2 py-1 flex items-center justify-between shrink-0">
-              <div class="text-[9px] font-extrabold jb-text-accent" id="lbl-my-ticket">የእኔ ካርቴላ</div>
-              <div id="current-ball-circle" class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 border-2 border-white/90 glow-ball flex items-center justify-center">
-                <span id="current-ball-label" class="text-[11px] font-black text-slate-950 tabular-nums">--</span>
+            <div class="jb-card jb-ball-spotlight rounded-2xl px-2.5 py-2 flex items-center justify-between shrink-0">
+              <div class="w-7"></div>
+              <div id="current-ball-circle" class="w-14 h-14 rounded-full bg-gradient-to-br from-white via-emerald-50 to-emerald-200 border-4 border-emerald-400 glow-ball flex items-center justify-center">
+                <span id="current-ball-label" class="text-sm font-black text-slate-950 tabular-nums">--</span>
               </div>
-              <div class="flex items-center gap-1">
+              <div class="flex flex-col gap-1">
                 <button id="btn-voice-mode" title="Voice" class="jb-btn-secondary w-7 h-7 rounded-full flex items-center justify-center text-[11px]">
                   🔊
                 </button>
-                <button id="btn-daub-mode" title="Auto-Daub" class="jb-pill-play w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-black">
+                <button id="btn-daub-mode" title="Auto-Daub Locked" class="jb-pill-play w-7 h-7 rounded-full flex items-center justify-center text-[8px] font-black cursor-default">
                   AUTO
                 </button>
               </div>
             </div>
 
-            <div class="jb-card rounded-xl p-1.5 flex-1 flex flex-col justify-center">
-              <div id="my-cards-container" class="grid grid-cols-2 gap-1.5">
-                <div class="col-span-2 text-[11px] jb-text-muted text-center py-6">No active card in this round.</div>
+            <div class="jb-card rounded-2xl p-1.5 flex-1 flex flex-col">
+              <div class="text-[10px] font-extrabold jb-text-accent mb-1 px-0.5 shrink-0" id="lbl-my-ticket">የእኔ ካርቴላ (My Ticket)</div>
+              <div id="my-cards-container" class="flex-1 grid grid-cols-2 gap-1.5 content-start">
+                <div class="col-span-2 text-[11px] jb-text-muted text-center py-8">No active card in this round.</div>
               </div>
             </div>
           </div>
@@ -730,7 +731,7 @@
     </div>
   </div>
 
-  <script src="/static/theme.js?v=25"></script>
-  <script src="/static/app.js?v=25"></script>
+  <script src="/static/theme.js?v=26"></script>
+  <script src="/static/app.js?v=26"></script>
 </body>
 </html>
