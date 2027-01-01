@@ -254,7 +254,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
             assert res5["ok"] is False
             assert "4" in res5["message"]
 
-        # Simulate portal ConnectTimeout with full English TeleBirr SMS -> must auto-approve via SMS
+        # Simulate portal ConnectTimeout with full English TeleBirr SMS -> must NOT auto-approve (stays pending!)
         import httpx
         unique_tid_sms = f"DLV{secrets.token_hex(4).upper()}"
         mock_timeout_client = AsyncMock()
@@ -274,10 +274,10 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
             json={"method": "telebirr", "amount": 20, "reference_id": eng_sms},
         )
         assert r_sms.status_code == 200
-        assert r_sms.json()["auto_approved"] is True
-        assert r_sms.json()["status"] == "approved"
+        assert r_sms.json()["auto_approved"] is False
+        assert r_sms.json()["status"] == "pending"
 
-        # Duplicate SMS must be blocked
+        # Duplicate Txn ID (even while pending) must be blocked and logged in Rejected
         r_sms_dup = client.post(
             "/api/wallet/deposit",
             headers=headers,

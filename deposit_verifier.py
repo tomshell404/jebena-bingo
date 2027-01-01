@@ -460,17 +460,7 @@ async def verify_and_record_deposit(
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, verify_reason)
             return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": verify_reason}
 
-        if not portal_reachable:
-            sms_ok, sms_reason = _verify_sms_strict(
-                raw_reference, method_norm, expected_name, expected_number, amount
-            )
-            if not sms_ok:
-                await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, sms_reason)
-                return {"ok": False, "error_code": "unverified", "txn_id": txn_id, "error": sms_reason}
-            verify_ok = True
-            verify_reason = sms_reason
-
-        if verify_ok:
+        if portal_reachable and verify_ok:
             tx = Transaction(
                 user_id=user.id,
                 type="deposit",
@@ -536,6 +526,58 @@ async def verify_and_record_deposit(
                 "main_balance": user.main_balance,
                 "message": f"Deposit of {amount:.2f} ETB verified & credited! Txn ID: {txn_id}",
             }
+
+        # Portal unreachable -> NEVER auto-credit from SMS text; queue as pending for admin verification
+        tx = Transaction(
+            user_id=user.id,
+            type="deposit",
+            amount=round(amount, 2),
+            balance_type="main",
+            method=method_norm,
+            reference_id=txn_id,
+            status="pending",
+            admin_note=verify_reason or "Receipt portal unreachable; awaiting admin verification",
+        )
+        session.add(tx)
+        await session.commit()
+        await session.refresh(tx)
+
+        if bot:
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="🔗 Open Receipt Link", url=target_url)],
+                    [
+                        InlineKeyboardButton(text="✅ Approve", callback_data=f"tx_approve:{tx.id}"),
+                        InlineKeyboardButton(text="❌ Reject", callback_data=f"tx_reject:{tx.id}"),
+                    ],
+                ]
+            )
+            for admin_id in settings.admin_id_list:
+                try:
+                    await bot.send_message(
+                        admin_id,
+                        f"💰 <b>Deposit Needs Verification #{tx.id}</b>\n"
+                        f"👤 User: {user.full_name} (<code>{user.telegram_id}</code>)\n"
+                        f"💵 Amount: <b>{amount:.2f} ETB</b>\n"
+                        f"💳 Method: <b>{method_norm.upper()}</b>\n"
+                        f"🔖 Txn ID: <code>{txn_id}</code>\n"
+                        f"⚠️ Reason: {verify_reason}",
+                        reply_markup=kb,
+                        parse_mode="HTML",
+                    )
+                except Exception:
+                    pass
+
+        return {
+            "ok": True,
+            "auto_approved": False,
+            "status": "pending",
+            "tx_id": tx.id,
+            "txn_id": txn_id,
+            "main_balance": user.main_balance,
+            "message": f"Receipt portal unreachable. Deposit #{tx.id} (Txn ID: {txn_id}) sent for admin verification.",
+        }
 
 
 async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tuple[bool, str]:

@@ -637,17 +637,26 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
     await state.clear()
     new_bal = float(result.get("main_balance", user.main_balance))
     txn_id = result.get("txn_id", "")
-    success_msg = (
-        f"✅ <b>{amount:.2f} ብር በተሳካ ሁኔታ ወደ ሂሳብዎ ገብቷል!</b>\n"
-        f"🔖 Transaction ID: <code>{txn_id}</code>\n"
-        f"💰 አዲሱ ዋና ሂሳብዎ: <b>{new_bal:.2f} ብር</b>"
-        if lang == "am"
-        else f"✅ <b>{amount:.2f} ETB verified & added to your Main Wallet!</b>\n"
-        f"🔖 Transaction ID: <code>{txn_id}</code>\n"
-        f"💰 New Main Balance: <b>{new_bal:.2f} ETB</b>"
-    )
+    if result.get("auto_approved"):
+        msg_text = (
+            f"✅ <b>{amount:.2f} ብር በተሳካ ሁኔታ ወደ ሂሳብዎ ገብቷል!</b>\n"
+            f"🔖 Transaction ID: <code>{txn_id}</code>\n"
+            f"💰 አዲሱ ዋና ሂሳብዎ: <b>{new_bal:.2f} ብር</b>"
+            if lang == "am"
+            else f"✅ <b>{amount:.2f} ETB verified & added to your Main Wallet!</b>\n"
+            f"🔖 Transaction ID: <code>{txn_id}</code>\n"
+            f"💰 New Main Balance: <b>{new_bal:.2f} ETB</b>"
+        )
+    else:
+        msg_text = (
+            f"⏳ <b>የክፍያ ማረጋገጫ ፖርታሉ በጊዜው ምላሽ አልሰጠም።</b>\n"
+            f"የ<b>{amount:.2f} ብር</b> ጥያቄዎ (<code>{txn_id}</code>) ለአስተዳዳሪ ማረጋገጫ ተልኳል።"
+            if lang == "am"
+            else f"⏳ <b>Receipt portal did not respond in time.</b>\n"
+            f"Your <b>{amount:.2f} ETB</b> deposit (<code>{txn_id}</code>) has been queued for admin verification."
+        )
     await message.answer(
-        success_msg,
+        msg_text,
         reply_markup=main_menu_keyboard(lang),
         parse_mode="HTML",
     )
