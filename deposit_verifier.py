@@ -29,11 +29,16 @@ _CHROME_UA = (
 )
 
 
-async def _fetch_receipt_bytes(url: str) -> Tuple[Optional[int], bytes, str, str]:
+async def _fetch_receipt_bytes(
+    url: str,
+    relay_url: str = "",
+    relay_secret: str = "",
+) -> Tuple[Optional[int], bytes, str, str]:
     """
-    Fetch receipt URL using curl (HTTP/2 + Chrome headers, which avoids Ethio Telecom
-    httpcore tar-pitting) with httpx.AsyncClient fallback (and direct httpx when
-    monkeypatched in tests).
+    Fetch receipt URL:
+    1) If an Ethiopian Receipt Relay URL is configured in Admin Settings, fetch through it
+       so Render (US) can reach Ethio Telecom / CBE via an Ethiopian IP.
+    2) Otherwise use curl (HTTP/2 + Chrome headers) with httpx.AsyncClient fallback.
     Returns: (status_code, body_bytes, content_type, error_reason)
     """
     req_headers = {
@@ -41,6 +46,24 @@ async def _fetch_receipt_bytes(url: str) -> Tuple[Optional[int], bytes, str, str
         "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
         "Accept-Language": "en-US,en;q=0.9",
     }
+
+    clean_relay = (relay_url or "").strip().rstrip("/")
+    if clean_relay:
+        from urllib.parse import quote
+        relay_endpoint = f"{clean_relay}/fetch?url={quote(url, safe='')}"
+        relay_headers = {"X-Relay-Secret": (relay_secret or "").strip()}
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(25.0, connect=10.0),
+                follow_redirects=True,
+            ) as client:
+                resp = await client.get(relay_endpoint, headers=relay_headers)
+            ct = resp.headers.get("content-type", "")
+            if resp.status_code == 200 and resp.content:
+                return resp.status_code, resp.content, ct, ""
+            return resp.status_code, resp.content or b"", ct, f"Relay HTTP {resp.status_code}"
+        except Exception as exc:
+            return None, b"", "", f"Relay unreachable: {type(exc).__name__}"
 
     curl_bin = shutil.which("curl") or shutil.which("curl.exe")
     if httpx.AsyncClient is _ORIG_HTTPX_ASYNC_CLIENT and curl_bin:
@@ -455,6 +478,8 @@ async def verify_and_record_deposit(
         cb_name = await get_setting_str(session, "cbe_birr_name", "Firaol")
         tb_base = await get_setting_str(session, "telebirr_receipt_base_url", "https://transactioninfo.ethiotelecom.et")
         cb_base = await get_setting_str(session, "cbebirr_receipt_base_url", "https://cbepay1.cbe.com.et")
+        relay_url = await get_setting_str(session, "receipt_relay_url", "")
+        relay_secret = await get_setting_str(session, "receipt_relay_secret", "")
 
         txn_id, receipt_url, extract_err = extract_deposit_reference(raw_reference, method_norm, tb_base, cb_base)
         if extract_err or not txn_id:
@@ -500,7 +525,9 @@ async def verify_and_record_deposit(
         portal_reachable = False
         verify_ok = False
         verify_reason = ""
-        status_code, body_bytes, content_type, fetch_err = await _fetch_receipt_bytes(target_url)
+        status_code, body_bytes, content_type, fetch_err = await _fetch_receipt_bytes(
+            target_url, relay_url=relay_url, relay_secret=relay_secret
+        )
         if status_code == 200 and body_bytes:
             if method_norm == "telebirr":
                 portal_reachable = True
@@ -667,6 +694,8 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
         cb_name = await get_setting_str(session, "cbe_birr_name", "Firaol")
         tb_base = await get_setting_str(session, "telebirr_receipt_base_url", "https://transactioninfo.ethiotelecom.et")
         cb_base = await get_setting_str(session, "cbebirr_receipt_base_url", "https://cbepay1.cbe.com.et")
+        relay_url = await get_setting_str(session, "receipt_relay_url", "")
+        relay_secret = await get_setting_str(session, "receipt_relay_secret", "")
 
         txn_id = tx.reference_id.strip().upper()
         expected_name = tb_name if method_norm == "telebirr" else cb_name
@@ -677,7 +706,9 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
             target_url = f"{cb_base.rstrip('/')}/aureceipt?TID={txn_id}&PH={normalize_phone_251(expected_number)}"
         expected_amount = float(tx.amount)
 
-    status_code, body_bytes, content_type, fetch_err = await _fetch_receipt_bytes(target_url)
+    status_code, body_bytes, content_type, fetch_err = await _fetch_receipt_bytes(
+        target_url, relay_url=relay_url, relay_secret=relay_secret
+    )
     if status_code != 200 or not body_bytes:
         return False, fetch_err or "Portal unreachable."
 

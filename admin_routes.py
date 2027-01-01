@@ -275,6 +275,8 @@ async def admin_update_settings(
     cbe_name: str = Form("Jebena Bingo PLC"),
     telebirr_receipt_base_url: str = Form("https://transactioninfo.ethiotelecom.et"),
     cbebirr_receipt_base_url: str = Form("https://cbepay1.cbe.com.et"),
+    receipt_relay_url: str = Form(""),
+    receipt_relay_secret: str = Form(""),
     withdraw_registered_phone_only: Optional[str] = Form(default=None),
 ):
     if not is_admin_authenticated(request):
@@ -292,6 +294,8 @@ async def admin_update_settings(
         "cbe_name": cbe_name.strip(),
         "telebirr_receipt_base_url": telebirr_receipt_base_url.strip().rstrip("/"),
         "cbebirr_receipt_base_url": cbebirr_receipt_base_url.strip().rstrip("/"),
+        "receipt_relay_url": receipt_relay_url.strip().rstrip("/"),
+        "receipt_relay_secret": receipt_relay_secret.strip(),
         "withdraw_registered_phone_only": "true" if withdraw_registered_phone_only == "true" else "false",
     }
 

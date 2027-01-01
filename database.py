@@ -68,6 +68,8 @@ DEFAULT_SETTINGS = {
     "cbe_name": "Jebena Bingo PLC",
     "telebirr_receipt_base_url": "https://transactioninfo.ethiotelecom.et",
     "cbebirr_receipt_base_url": "https://cbepay1.cbe.com.et",
+    "receipt_relay_url": "",
+    "receipt_relay_secret": "",
     "min_deposit": str(settings.MIN_DEPOSIT_ETB),
     "min_withdraw": str(settings.MIN_WITHDRAW_ETB),
     "welcome_bonus": str(settings.WELCOME_BONUS_ETB),
