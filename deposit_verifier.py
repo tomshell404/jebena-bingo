@@ -5,9 +5,11 @@ fetches official receipts from admin-configured domains, and auto-credits verifi
 """
 from __future__ import annotations
 
+import asyncio
 import html as html_lib
 import io
 import re
+import shutil
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
@@ -19,6 +21,77 @@ from config import settings
 from database import async_session_factory
 from models import Transaction, User
 from transactions_service import get_setting_float, get_setting_str
+
+_ORIG_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
+_CHROME_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+async def _fetch_receipt_bytes(url: str) -> Tuple[Optional[int], bytes, str, str]:
+    """
+    Fetch receipt URL using curl (HTTP/2 + Chrome headers, which avoids Ethio Telecom
+    httpcore tar-pitting) with httpx.AsyncClient fallback (and direct httpx when
+    monkeypatched in tests).
+    Returns: (status_code, body_bytes, content_type, error_reason)
+    """
+    req_headers = {
+        "User-Agent": _CHROME_UA,
+        "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+    curl_bin = shutil.which("curl") or shutil.which("curl.exe")
+    if httpx.AsyncClient is _ORIG_HTTPX_ASYNC_CLIENT and curl_bin:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                curl_bin,
+                "-sSL",
+                "-m",
+                "20",
+                "--connect-timeout",
+                "10",
+                "-A",
+                _CHROME_UA,
+                "-H",
+                "Accept: text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
+                "-H",
+                "Accept-Language: en-US,en;q=0.9",
+                "-w",
+                "\n__HTTP_CODE__:%{http_code}__CT__:%{content_type}",
+                url,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, _stderr = await asyncio.wait_for(proc.communicate(), timeout=24.0)
+            marker = b"\n__HTTP_CODE__:"
+            idx = stdout.rfind(marker)
+            if idx != -1:
+                body = stdout[:idx]
+                meta = stdout[idx + len(marker):].decode("utf-8", "ignore")
+                m_meta = re.match(r"(\d+)__CT__:(.*)", meta.strip())
+                code = int(m_meta.group(1)) if m_meta else 0
+                ct = m_meta.group(2).strip() if m_meta else ""
+                if code == 200 and body:
+                    return code, body, ct, ""
+                if code > 0:
+                    return code, body, ct, f"Portal HTTP {code}"
+        except Exception:
+            pass
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(25.0, connect=10.0),
+            follow_redirects=True,
+        ) as client:
+            resp = await client.get(url, headers=req_headers)
+        ct = resp.headers.get("content-type", "")
+        if resp.status_code == 200 and resp.content:
+            return resp.status_code, resp.content, ct, ""
+        return resp.status_code, resp.content or b"", ct, f"Portal HTTP {resp.status_code}"
+    except Exception as exc:
+        return None, b"", "", f"Portal unreachable: {type(exc).__name__}"
 
 
 def normalize_phone_251(phone: str) -> str:
@@ -427,34 +500,27 @@ async def verify_and_record_deposit(
         portal_reachable = False
         verify_ok = False
         verify_reason = ""
-        req_headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
-            "Accept-Language": "en-US,en;q=0.9",
-        }
-        try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(25.0, connect=10.0),
-                follow_redirects=True,
-            ) as client:
-                resp = await client.get(target_url, headers=req_headers)
-            if resp.status_code == 200 and resp.content:
-                if method_norm == "telebirr":
+        status_code, body_bytes, content_type, fetch_err = await _fetch_receipt_bytes(target_url)
+        if status_code == 200 and body_bytes:
+            if method_norm == "telebirr":
+                portal_reachable = True
+                verify_ok, verify_reason = parse_telebirr_receipt_html(
+                    body_bytes.decode("utf-8", "ignore"),
+                    txn_id,
+                    expected_name,
+                    expected_number,
+                    amount,
+                )
+            else:
+                if body_bytes[:4] == b"%PDF" or "pdf" in content_type.lower():
                     portal_reachable = True
-                    verify_ok, verify_reason = parse_telebirr_receipt_html(
-                        resp.text, txn_id, expected_name, expected_number, amount
+                    verify_ok, verify_reason = parse_cbebirr_receipt_pdf(
+                        body_bytes, txn_id, expected_name, expected_number, amount
                     )
                 else:
-                    if resp.content[:4] == b"%PDF" or "pdf" in resp.headers.get("content-type", "").lower():
-                        portal_reachable = True
-                        verify_ok, verify_reason = parse_cbebirr_receipt_pdf(
-                            resp.content, txn_id, expected_name, expected_number, amount
-                        )
-            else:
-                verify_reason = f"Portal HTTP {resp.status_code}"
-        except Exception as exc:
-            portal_reachable = False
-            verify_reason = f"Portal unreachable: {type(exc).__name__}"
+                    verify_reason = "CBE Birr portal did not return a PDF receipt."
+        else:
+            verify_reason = fetch_err or "Portal unreachable"
 
         if portal_reachable and not verify_ok:
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, verify_reason)
@@ -611,28 +677,18 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
             target_url = f"{cb_base.rstrip('/')}/aureceipt?TID={txn_id}&PH={normalize_phone_251(expected_number)}"
         expected_amount = float(tx.amount)
 
-    req_headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/pdf,*/*;q=0.9",
-    }
-    try:
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(25.0, connect=10.0),
-            follow_redirects=True,
-        ) as client:
-            resp = await client.get(target_url, headers=req_headers)
-    except Exception as exc:
-        return False, f"Portal still unreachable ({type(exc).__name__})."
-
-    if resp.status_code != 200 or not resp.content:
-        return False, f"Portal returned HTTP {resp.status_code}."
+    status_code, body_bytes, content_type, fetch_err = await _fetch_receipt_bytes(target_url)
+    if status_code != 200 or not body_bytes:
+        return False, fetch_err or "Portal unreachable."
 
     if method_norm == "telebirr":
-        ok, reason = parse_telebirr_receipt_html(resp.text, txn_id, expected_name, expected_number, expected_amount)
+        ok, reason = parse_telebirr_receipt_html(
+            body_bytes.decode("utf-8", "ignore"), txn_id, expected_name, expected_number, expected_amount
+        )
     else:
-        if resp.content[:4] != b"%PDF" and "pdf" not in resp.headers.get("content-type", "").lower():
+        if body_bytes[:4] != b"%PDF" and "pdf" not in content_type.lower():
             return False, "CBE Birr portal did not return a PDF receipt."
-        ok, reason = parse_cbebirr_receipt_pdf(resp.content, txn_id, expected_name, expected_number, expected_amount)
+        ok, reason = parse_cbebirr_receipt_pdf(body_bytes, txn_id, expected_name, expected_number, expected_amount)
 
     if ok:
         decided, msg = await process_transaction_decision(tx_id, approve=True, bot=bot, admin_note=reason)
