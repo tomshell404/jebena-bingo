@@ -561,16 +561,19 @@
     }
 
     const drawnSet = new Set(w.drawn_balls || (roomState ? roomState.drawn_balls : []));
+    const { winningCoords } = analyzeCardLines(w.grid || [], drawnSet);
     const gridEl = el("winner-card-grid");
     gridEl.innerHTML = "";
-    (w.grid || []).forEach((row) => {
-      row.forEach((val) => {
+    (w.grid || []).forEach((row, rIdx) => {
+      row.forEach((val, cIdx) => {
         const cell = document.createElement("div");
+        const isWinCell = winningCoords.has(`${rIdx},${cIdx}`);
+        const winRing = isWinCell ? " jb-cell-win-line" : "";
         if (val === "FREE") {
-          cell.className = "h-8 rounded-lg flex items-center justify-center text-sky-500 text-sm";
+          cell.className = `h-8 rounded-lg flex items-center justify-center text-sky-500 text-sm${winRing}`;
           cell.textContent = "★";
         } else if (drawnSet.has(val)) {
-          cell.className = "h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow";
+          cell.className = `h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow${winRing}`;
           cell.textContent = val;
         } else {
           cell.className = "h-8 rounded-lg text-slate-700 flex items-center justify-center";
@@ -771,6 +774,40 @@
     renderMasterBoardInto(el("t-master-board-75"));
   }
 
+  function analyzeCardLines(grid, drawnSet) {
+    const nearWinCoords = new Set();
+    const winningCoords = new Set();
+    if (!Array.isArray(grid) || grid.length !== 5) {
+      return { nearWinCoords, winningCoords };
+    }
+    const lines = [];
+    for (let r = 0; r < 5; r++) {
+      lines.push([0, 1, 2, 3, 4].map((c) => [r, c]));
+    }
+    for (let c = 0; c < 5; c++) {
+      lines.push([0, 1, 2, 3, 4].map((r) => [r, c]));
+    }
+    lines.push([0, 1, 2, 3, 4].map((i) => [i, i]));
+    lines.push([0, 1, 2, 3, 4].map((i) => [i, 4 - i]));
+    lines.push([[0, 0], [0, 4], [4, 0], [4, 4]]);
+
+    const isCellMarked = (r, c) => {
+      const val = grid[r][c];
+      return val === "FREE" || drawnSet.has(val);
+    };
+
+    lines.forEach((coords) => {
+      const unmarked = coords.filter(([r, c]) => !isCellMarked(r, c));
+      if (unmarked.length === 0) {
+        coords.forEach(([r, c]) => winningCoords.add(`${r},${c}`));
+      } else if (unmarked.length === 1) {
+        const [ur, uc] = unmarked[0];
+        nearWinCoords.add(`${ur},${uc}`);
+      }
+    });
+    return { nearWinCoords, winningCoords };
+  }
+
   function renderMyCardsInto(container, whiteStyle = false) {
     const myCards = roomState.my_cards || [];
     const drawnSet = new Set(roomState.drawn_balls || []);
@@ -825,19 +862,28 @@
       const gridEl = document.createElement("div");
       gridEl.className = "grid grid-cols-5 gap-0.5";
       const cellHeight = compactHome ? (myCards.length === 1 ? "h-6 text-[10px]" : "h-[19px] text-[8px]") : "h-6 text-[10px]";
-      card.grid.forEach((row) => {
-        row.forEach((val) => {
+      const { nearWinCoords, winningCoords } = analyzeCardLines(card.grid, drawnSet);
+      card.grid.forEach((row, rIdx) => {
+        row.forEach((val, cIdx) => {
           const cell = document.createElement("button");
           const isFree = val === "FREE";
           const markKey = `${card.card_number}:${val}`;
           const isMarked = isFree || (autoDaub ? drawnSet.has(val) : manualMarked.has(markKey));
+          const coordKey = `${rIdx},${cIdx}`;
+          const isNearWin = !isMarked && nearWinCoords.has(coordKey);
+          const isWinCell = isMarked && winningCoords.has(coordKey);
 
           cell.textContent = isFree ? "★" : val;
-          cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center tabular-nums ${
-            isMarked
-              ? (isFree ? "bg-sky-500 text-white shadow-sm" : "bg-emerald-600 text-white shadow-sm")
-              : "bg-slate-100 text-slate-900"
-          }`;
+          let stateCls = "bg-slate-100 text-slate-900";
+          if (isMarked) {
+            stateCls = isFree
+              ? "bg-sky-500 text-white shadow-sm"
+              : "bg-emerald-600 text-white shadow-sm";
+            if (isWinCell) stateCls += " jb-cell-win-line";
+          } else if (isNearWin) {
+            stateCls = "bg-amber-50 text-amber-900 font-black jb-cell-near-win";
+          }
+          cell.className = `bingo-cell ${cellHeight} rounded font-extrabold flex items-center justify-center tabular-nums ${stateCls}`;
 
           if (!isFree && !autoDaub) {
             cell.onclick = () => {
