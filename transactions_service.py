@@ -289,6 +289,9 @@ async def process_transaction_decision(
                         )
             else:
                 notify_user_text = t(lang, "deposit_rejected_user", amount=tx.amount)
+                if admin_note:
+                    reason_lbl = "ምክንያት" if lang == "am" else "Reason"
+                    notify_user_text += f"\n⚠️ {reason_lbl}: {admin_note}"
 
         elif tx.type == "withdrawal":
             if approve:
@@ -299,6 +302,9 @@ async def process_transaction_decision(
                 user.main_balance = round(user.main_balance + tx.amount, 2)
                 user.withdrawable_balance = round(user.withdrawable_balance + tx.amount, 2)
                 notify_user_text = t(lang, "withdraw_rejected_user", amount=tx.amount)
+                if admin_note:
+                    reason_lbl = "ምክንያት" if lang == "am" else "Reason"
+                    notify_user_text += f"\n⚠️ {reason_lbl}: {admin_note}"
         else:
             return False, f"Unsupported transaction type: {tx.type}"
 

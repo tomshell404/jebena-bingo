@@ -439,6 +439,7 @@ async def api_wallet_deposit(
         amount=payload.amount,
         raw_reference=ref,
         bot=bot,
+        notify_on_reject=True,
     )
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Deposit verification failed."))

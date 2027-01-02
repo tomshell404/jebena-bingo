@@ -138,6 +138,42 @@
   {% endif %}
 </section>
 
+<!-- Danger Zone: Wipe Database -->
+<section class="jb-card rounded-2xl p-5 space-y-4" style="border-color: var(--jb-danger, #ef4444);">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="space-y-1">
+      <div class="flex items-center gap-2">
+        <svg class="w-5 h-5 jb-text-danger" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <h2 class="text-sm font-black jb-text-danger">Danger Zone — Clear &amp; Wipe Database</h2>
+      </div>
+      <p class="text-xs jb-text-secondary">
+        Permanently delete all registered users, wallets, transactions, promo codes, and game history to start fresh.
+        An automatic safety snapshot is saved to Backup History before wiping.
+      </p>
+    </div>
+  </div>
+
+  <form id="wipe-db-form" method="post" action="/admin/backup/wipe" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="confirm_password" id="wipe-confirm-pw" value="" />
+    <div>
+      <label class="block text-[11px] font-bold jb-text-muted mb-1">Type <code class="font-mono jb-text-danger">WIPE ALL DATA</code> to confirm</label>
+      <input id="wipe-phrase-input" type="text" name="confirm_phrase" placeholder="WIPE ALL DATA" autocomplete="off"
+             class="jb-input w-full rounded-xl px-3 py-2 text-xs font-mono" />
+    </div>
+    <label class="flex items-center gap-2 text-xs jb-text-secondary py-2 cursor-pointer select-none">
+      <input type="checkbox" name="wipe_settings" value="true" class="rounded" />
+      <span>Also reset System Settings to defaults</span>
+    </label>
+    <button id="btn-wipe-db" type="submit" disabled
+            class="jb-btn-danger w-full py-2.5 px-4 rounded-xl text-xs font-black shadow disabled:opacity-40">
+      Wipe All Users &amp; Records
+    </button>
+  </form>
+</section>
+
 <script>
   (function () {
     const fileInput = document.getElementById("backup-file-input");
@@ -215,6 +251,57 @@
             } finally {
               submitBtn.disabled = false;
               submitBtn.textContent = orig;
+            }
+          },
+        });
+      });
+    }
+
+    const wipeForm = document.getElementById("wipe-db-form");
+    const wipePhrase = document.getElementById("wipe-phrase-input");
+    const wipeBtn = document.getElementById("btn-wipe-db");
+    const wipePw = document.getElementById("wipe-confirm-pw");
+
+    if (wipePhrase && wipeBtn) {
+      wipePhrase.addEventListener("input", () => {
+        wipeBtn.disabled = wipePhrase.value.trim().toUpperCase() !== "WIPE ALL DATA";
+      });
+    }
+
+    if (wipeForm) {
+      wipeForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (wipePhrase.value.trim().toUpperCase() !== "WIPE ALL DATA") return;
+        window.jbConfirm({
+          title: "Wipe Entire Database",
+          message: "All users, balances, transactions, promo codes, and game rounds will be permanently deleted. A pre-wipe backup will be saved first.",
+          confirmText: "Confirm Wipe",
+          variant: "danger",
+          requirePassword: true,
+          onConfirm: async ({ password }) => {
+            wipePw.value = password;
+            const orig = wipeBtn.textContent;
+            wipeBtn.disabled = true;
+            wipeBtn.textContent = "Wiping database...";
+            banner.classList.add("hidden");
+            try {
+              const res = await fetch("/admin/backup/wipe", {
+                method: "POST",
+                headers: { "Accept": "application/json" },
+                body: new FormData(wipeForm),
+              });
+              const data = await res.json();
+              if (!res.ok || !data.ok) {
+                throw new Error(data.detail || "Database wipe failed.");
+              }
+              banner.textContent = data.message;
+              banner.className = "jb-alert-success text-xs font-bold px-4 py-2.5 rounded-xl";
+              banner.classList.remove("hidden");
+              window.jbToast(data.message, "success");
+              setTimeout(() => window.location.reload(), 1200);
+            } finally {
+              wipeBtn.disabled = false;
+              wipeBtn.textContent = orig;
             }
           },
         });

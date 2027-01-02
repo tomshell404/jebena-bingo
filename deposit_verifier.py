@@ -56,18 +56,34 @@ async def _fetch_receipt_bytes(
         else:
             relay_endpoint = f"{clean_relay}/fetch?url={quote(url, safe='')}"
         relay_headers = {"X-Relay-Secret": (relay_secret or "").strip()}
-        try:
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(25.0, connect=10.0),
-                follow_redirects=True,
-            ) as client:
-                resp = await client.get(relay_endpoint, headers=relay_headers)
-            ct = resp.headers.get("content-type", "")
-            if resp.status_code == 200 and resp.content:
-                return resp.status_code, resp.content, ct, ""
-            return resp.status_code, resp.content or b"", ct, f"Relay HTTP {resp.status_code}"
-        except Exception as exc:
-            return None, b"", "", f"Relay unreachable: {type(exc).__name__}"
+        last_err = ""
+        for attempt in range(2):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=httpx.Timeout(30.0, connect=12.0),
+                    follow_redirects=True,
+                ) as client:
+                    resp = await client.get(relay_endpoint, headers=relay_headers)
+                ct = resp.headers.get("content-type", "")
+                if resp.status_code == 200 and resp.content:
+                    return resp.status_code, resp.content, ct, ""
+                detail = f"Relay HTTP {resp.status_code}"
+                if "json" in ct.lower() and resp.content:
+                    try:
+                        err_json = resp.json()
+                        if isinstance(err_json, dict) and err_json.get("error"):
+                            detail = f"Relay HTTP {resp.status_code}: {err_json['error']}"
+                    except Exception:
+                        pass
+                last_err = detail
+                if resp.status_code not in (502, 503, 504) or attempt == 1:
+                    return resp.status_code, resp.content or b"", ct, detail
+            except Exception as exc:
+                last_err = f"Relay unreachable: {type(exc).__name__}"
+                if attempt == 1:
+                    return None, b"", "", last_err
+            await asyncio.sleep(0.8)
+        return None, b"", "", last_err or "Relay unreachable"
 
     curl_bin = shutil.which("curl") or shutil.which("curl.exe")
     if httpx.AsyncClient is _ORIG_HTTPX_ASYNC_CLIENT and curl_bin:
@@ -450,12 +466,49 @@ async def _log_rejected_deposit(
     await session.commit()
 
 
+async def _notify_user_deposit_rejected(
+    bot: Optional[Any],
+    user: User,
+    amount: float,
+    txn_id: Optional[str],
+    reason: str,
+    is_duplicate: bool = False,
+) -> None:
+    if not bot or not getattr(user, "telegram_id", None):
+        return
+    lang = getattr(user, "language", "am") or "am"
+    if is_duplicate and txn_id:
+        msg = (
+            f"❌ <b>የ{amount:.2f} ብር ገቢ ጥያቄ ውድቅ ተደርጓል</b>\n"
+            f"🔖 Transaction ID: <code>{txn_id}</code>\n"
+            f"⚠️ ምክንያት: ይህ የክፍያ መለያ ቁጥር ከዚህ በፊት ጥቅም ላይ ውሏል።"
+            if lang == "am"
+            else f"❌ <b>Deposit of {amount:.2f} ETB Rejected</b>\n"
+            f"🔖 Transaction ID: <code>{txn_id}</code>\n"
+            f"⚠️ Reason: This Transaction ID has already been used."
+        )
+    else:
+        txn_line = f"\n🔖 Transaction ID: <code>{txn_id}</code>" if txn_id else ""
+        msg = (
+            f"❌ <b>የ{amount:.2f} ብር ገቢ ጥያቄ ውድቅ ተደርጓል</b>{txn_line}\n"
+            f"⚠️ ምክንያት: {reason}"
+            if lang == "am"
+            else f"❌ <b>Deposit of {amount:.2f} ETB Rejected</b>{txn_line}\n"
+            f"⚠️ Reason: {reason}"
+        )
+    try:
+        await bot.send_message(user.telegram_id, msg, parse_mode="HTML")
+    except Exception:
+        pass
+
+
 async def verify_and_record_deposit(
     user_id: int,
     method: str,
     amount: float,
     raw_reference: str,
     bot: Optional[Any] = None,
+    notify_on_reject: bool = False,
 ) -> Dict[str, Any]:
     """
     Validate, de-duplicate, and verify a TeleBirr or CBE Birr deposit.
@@ -489,6 +542,8 @@ async def verify_and_record_deposit(
         if extract_err or not txn_id:
             err_msg = extract_err or "Invalid Transaction ID or receipt."
             await _log_rejected_deposit(session, user.id, amount, method_norm, raw_reference[:64], err_msg)
+            if notify_on_reject:
+                await _notify_user_deposit_rejected(bot, user, amount, None, err_msg, is_duplicate=False)
             return {"ok": False, "error_code": "invalid", "error": err_msg}
 
         # Duplicate check across approved & pending deposits
@@ -502,6 +557,8 @@ async def verify_and_record_deposit(
         if dup_res.scalar_one_or_none() is not None:
             dup_msg = f"Transaction ID {txn_id} has already been used."
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, f"Duplicate: {dup_msg}")
+            if notify_on_reject:
+                await _notify_user_deposit_rejected(bot, user, amount, txn_id, dup_msg, is_duplicate=True)
             return {
                 "ok": False,
                 "error_code": "duplicate",
@@ -515,6 +572,8 @@ async def verify_and_record_deposit(
         sms_err = _prevalidate_sms_if_present(raw_reference, method_norm, expected_name, expected_number, amount)
         if sms_err:
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, sms_err)
+            if notify_on_reject:
+                await _notify_user_deposit_rejected(bot, user, amount, txn_id, sms_err, is_duplicate=False)
             return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": sms_err}
 
         if receipt_url:
@@ -555,6 +614,8 @@ async def verify_and_record_deposit(
 
         if portal_reachable and not verify_ok:
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, verify_reason)
+            if notify_on_reject:
+                await _notify_user_deposit_rejected(bot, user, amount, txn_id, verify_reason, is_duplicate=False)
             return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": verify_reason}
 
         if portal_reachable and verify_ok:
@@ -683,7 +744,7 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
     """Re-attempt live receipt portal verification for an existing pending deposit."""
     from transactions_service import process_transaction_decision
 
-    async with async_session_maker() as session:
+    async with async_session_factory() as session:
         tx = await session.scalar(select(Transaction).where(Transaction.id == tx_id))
         if tx is None:
             return False, "Transaction not found."

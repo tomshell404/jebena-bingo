@@ -1819,3 +1819,87 @@ async def admin_backup_import(
         return JSONResponse({"ok": True, "message": ok_msg, "users": u_cnt, "transactions": tx_cnt})
     request.session["flash"] = ok_msg
     return RedirectResponse(url="/admin/backup", status_code=303)
+
+
+@admin_router.post("/backup/wipe")
+async def admin_backup_wipe(
+    request: Request,
+    confirm_password: str = Form(""),
+    confirm_phrase: str = Form(""),
+    wipe_settings: str = Form("false"),
+    csrf_token: Optional[str] = Form(default=None),
+):
+    is_ajax = "application/json" in request.headers.get("Accept", "")
+    if not is_admin_authenticated(request):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
+        return RedirectResponse(url="/admin/login", status_code=303)
+
+    if not _verify_csrf(request, csrf_token):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Invalid CSRF token"}, status_code=403)
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not hmac.compare_digest(confirm_password or "", settings.ADMIN_PASSWORD):
+        msg = "Admin password confirmation is required to wipe the database."
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": msg}, status_code=403)
+        request.session["flash"] = msg
+        return RedirectResponse(url="/admin/backup", status_code=303)
+
+    if (confirm_phrase or "").strip().upper() != "WIPE ALL DATA":
+        msg = "Please type WIPE ALL DATA to confirm."
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+        request.session["flash"] = msg
+        return RedirectResponse(url="/admin/backup", status_code=303)
+
+    # Automatic pre-wipe safety snapshot
+    snap_name = ""
+    try:
+        pre_payload = await _build_backup_payload()
+        pre_ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        snap_name = f"pre_wipe_{pre_ts}.json"
+        (_backups_dir() / snap_name).write_text(
+            json.dumps(pre_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        snap_name = ""
+
+    also_settings = (wipe_settings or "").strip().lower() in ("true", "1", "yes", "on")
+    try:
+        async with async_session_factory() as session:
+            await session.execute(delete(GameCard))
+            await session.execute(delete(GameRound))
+            await session.execute(delete(Transaction))
+            await session.execute(delete(PromoRedemption))
+            await session.execute(delete(PromoCode))
+            await session.execute(delete(User))
+            await session.execute(delete(SettingAuditLog))
+            await session.execute(delete(AdminAuditLog))
+            if also_settings:
+                await session.execute(delete(SystemSetting))
+
+            session.add(
+                AdminAuditLog(
+                    action_type="database_wipe",
+                    target_ref="database",
+                    summary=f"Wiped all users & records (settings_wiped={also_settings}, snapshot={snap_name or 'none'})",
+                    new_value="wiped",
+                    admin_ip=_client_ip(request),
+                )
+            )
+            await session.commit()
+    except Exception as exc:
+        err_msg = f"Database wipe failed: {exc}"
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": err_msg}, status_code=500)
+        request.session["flash"] = err_msg
+        return RedirectResponse(url="/admin/backup", status_code=303)
+
+    await game_manager.start()
+    ok_msg = "Database wiped cleanly." + (f" Safety snapshot saved: {snap_name}" if snap_name else "")
+    if is_ajax:
+        return JSONResponse({"ok": True, "message": ok_msg, "snapshot": snap_name})
+    request.session["flash"] = ok_msg
+    return RedirectResponse(url="/admin/backup", status_code=303)

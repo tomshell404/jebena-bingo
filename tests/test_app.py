@@ -233,6 +233,30 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         )
         assert r_import.status_code == 303
 
+        # Danger Zone: wrong phrase must fail (400), valid wipe must succeed (200)
+        r_bad_phrase = client.post(
+            "/admin/backup/wipe",
+            data={
+                "csrf_token": settings_csrf,
+                "confirm_password": settings.ADMIN_PASSWORD,
+                "confirm_phrase": "NO",
+            },
+            headers={"Accept": "application/json"},
+        )
+        assert r_bad_phrase.status_code == 400
+
+        r_wipe = client.post(
+            "/admin/backup/wipe",
+            data={
+                "csrf_token": settings_csrf,
+                "confirm_password": settings.ADMIN_PASSWORD,
+                "confirm_phrase": "WIPE ALL DATA",
+            },
+            headers={"Accept": "application/json"},
+        )
+        assert r_wipe.status_code == 200
+        assert r_wipe.json()["ok"] is True
+
         # Rejecting a transaction without a reason must fail (400)
         r_rej_noreason = client.post(
             "/admin/tx/999999/decide",
@@ -492,3 +516,62 @@ def test_deposit_extraction_and_telebirr_html_parser():
     assert _prevalidate_sms_if_present(sms_tb, "telebirr", "Feraol", "0963236404", 50.0) is not None
     assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", "0912616604", 100.0) is None
     assert _prevalidate_sms_if_present(sms_cb, "cbe_birr", "YOHANIS", "0912616604", 50.0) is not None
+
+
+@pytest.mark.asyncio
+async def test_duplicate_deposit_notification_and_reverify():
+    from database import async_session_factory, init_db
+    from deposit_verifier import reverify_pending_deposit, verify_and_record_deposit
+    from models import Transaction, User
+
+    await init_db()
+
+    class DummyBot:
+        def __init__(self):
+            self.sent = []
+
+        async def send_message(self, chat_id, text, **kwargs):
+            self.sent.append((chat_id, text))
+
+    bot = DummyBot()
+    test_tg_id = secrets.randbelow(899999999) + 100000000
+    test_txn_id = f"EA{secrets.token_hex(4).upper()}"
+    async with async_session_factory() as session:
+        u = User(
+            telegram_id=test_tg_id,
+            full_name="Tester Deposit",
+            language="en",
+            main_balance=0.0,
+        )
+        session.add(u)
+        await session.flush()
+        session.add(
+            Transaction(
+                user_id=u.id,
+                type="deposit",
+                amount=30.0,
+                balance_type="main",
+                method="telebirr",
+                reference_id=test_txn_id,
+                status="approved",
+            )
+        )
+        await session.commit()
+        uid = u.id
+
+    res = await verify_and_record_deposit(
+        user_id=uid,
+        method="telebirr",
+        amount=30.0,
+        raw_reference=test_txn_id,
+        bot=bot,
+        notify_on_reject=True,
+    )
+    assert res["ok"] is False
+    assert res["error_code"] == "duplicate"
+    assert any(chat_id == test_tg_id and test_txn_id in text for chat_id, text in bot.sent)
+
+    # reverify_pending_deposit should run cleanly without NameError on missing tx
+    ok_rev, msg_rev = await reverify_pending_deposit(9999999, bot=bot)
+    assert ok_rev is False
+    assert "not found" in msg_rev.lower()
