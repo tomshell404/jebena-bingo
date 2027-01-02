@@ -348,6 +348,22 @@
     <form id="admin-broadcast-form" method="post" action="/admin/broadcast" class="space-y-3">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
       <input type="hidden" id="bc-mode" name="mode" value="all" />
+      <div class="jb-card-inset rounded-xl p-3 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="jb-text-secondary font-bold">📝 Message Templates (አማርኛ &amp; English)</label>
+          <div class="jb-segmented inline-flex rounded-lg p-0.5 text-[10px] font-bold" role="group" aria-label="Template language">
+            <button type="button" data-bc-lang="am" data-active="true" class="bc-lang-btn jb-segmented-btn px-2.5 py-1 rounded-md">🇪🇹 አማርኛ</button>
+            <button type="button" data-bc-lang="en" data-active="false" class="bc-lang-btn jb-segmented-btn px-2.5 py-1 rounded-md">🇬🇧 English</button>
+            <button type="button" data-bc-lang="bi" data-active="false" class="bc-lang-btn jb-segmented-btn px-2.5 py-1 rounded-md">🌍 Both</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-bc-tpl="deposit_bonus" class="bc-tpl-btn jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">🎁 Deposit Bonus</button>
+          <button type="button" data-bc-tpl="live_jackpot" class="bc-tpl-btn jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">🏆 Live Bingo</button>
+          <button type="button" data-bc-tpl="referral_promo" class="bc-tpl-btn jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">👥 Invite &amp; Earn</button>
+          <button type="button" data-bc-tpl="maintenance" class="bc-tpl-btn jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">🔧 System Update</button>
+        </div>
+      </div>
       <div>
         <label class="jb-text-secondary font-bold">Optional Image URL (https://...)</label>
         <input id="bc-image-url" name="image_url" type="url" placeholder="https://example.com/promo-banner.jpg"
@@ -552,6 +568,53 @@
     if (sendAllBtn) sendAllBtn.addEventListener("click", () => bcModal.classList.remove("hidden"));
     if (cancelBtn) cancelBtn.addEventListener("click", () => bcModal.classList.add("hidden"));
     if (confirmBtn) confirmBtn.addEventListener("click", () => sendBroadcast("all"));
+
+    // Broadcast Amharic & English Message Templates
+    const BC_TEMPLATES = {
+      deposit_bonus: {
+        am: "🎁 <b>ልዩ የዲፖዚት ቦነስ!</b>\n\nዛሬ በ <b>TeleBirr</b> ወይም <b>CBE Birr</b> ገንዘብ ሲያስገቡ ተጨማሪ <b>50% ቦነስ</b> ያግኙ!\n\n✅ ፈጣን ማረጋገጫ\n🎮 አሁኑኑ ገብተው ይጫወቱ እና ያሸንፉ!\n\n<i>ማስታወቂያዎችን ለማቆም /notifications ይጫኑ።</i>",
+        en: "🎁 <b>Special Deposit Bonus!</b>\n\nTop up today via <b>TeleBirr</b> or <b>CBE Birr</b> and get an extra <b>50% Play Bonus</b>!\n\n✅ Fast verification\n🎮 Jump in and play live Bingo now!\n\n<i>Send /notifications anytime to opt out.</i>",
+      },
+      live_jackpot: {
+        am: "🏆 <b>የቀጥታ ቢንጎ ጨዋታ ተጀምሯል!</b>\n\nበ <b>10 ብር</b> ብቻ ካርቴላዎን ይምረጡ እና ትልቁን ሽልማት ያሸንፉ!\n\n⚡ ፈጣን የ75-ኳስ ጨዋታ\n💰 አሸናፊዎች ወዲያውኑ ወጪ ማድረግ ይችላሉ!\n\n🎮 <b>Play</b> የሚለውን ተጭነው ይቀላቀሉ!",
+        en: "🏆 <b>Live Bingo Rounds Are Running Now!</b>\n\nPick up to 4 cards for just <b>10 ETB</b> each and win the live prize pool!\n\n⚡ Fast 75-ball automated draws\n💰 Instant withdrawable winnings!\n\n🎮 Tap <b>Play</b> to join the next round!",
+      },
+      referral_promo: {
+        am: "👥 <b>ጓደኛዎን ይጋብዙ፣ ቦነስ ያግኙ!</b>\n\nየመጋበዣ ሊንክዎን ለጓደኞችዎ ያጋሩ — ጓደኛዎ የመጀመሪያውን ክፍያ ሲፈጽም <b>25 ETB</b> ቦነስ ወዲያውኑ ያገኛሉ!\n\n🔗 <b>ጋብዝ &amp; አግኝ</b> የሚለውን ይጫኑ።",
+        en: "👥 <b>Invite Friends &amp; Earn Bonus ETB!</b>\n\nShare your referral link with friends — earn <b>25 ETB</b> bonus as soon as they complete their first deposit!\n\n🔗 Tap <b>Invite &amp; Earn</b> in the bot menu.",
+      },
+      maintenance: {
+        am: "🔧 <b>የሲስተም ማሻሻያ ማስታወቂያ</b>\n\nውድ የጀበና ቢንጎ ተጫዋቾች፣ አገልግሎታችንን ለማሻሻል አጭር የሲስተም ማዘመኛ አድርገናል። አሁን ሁሉም ጨዋታዎች እና ክፍያዎች በሙሉ ፍጥነት እየሰሩ ነው!\n\nመልካም ጨዋታ! 🎉",
+        en: "🔧 <b>Platform Update Notice</b>\n\nDear Jebena Bingo players, we have completed a quick system upgrade for faster gameplay and smoother payments. All rooms are live now!\n\nGood luck! 🎉",
+      },
+    };
+    let bcTplLang = "am";
+    let lastTplKey = "";
+    const bcLangBtns = document.querySelectorAll(".bc-lang-btn");
+    const bcTplBtns = document.querySelectorAll(".bc-tpl-btn");
+
+    function applyBroadcastTemplate(key) {
+      const tpl = BC_TEMPLATES[key];
+      if (!tpl || !bcMsgInput) return;
+      lastTplKey = key;
+      if (bcTplLang === "bi") {
+        bcMsgInput.value = tpl.am + "\n\n━━━━━━━━━━━━━━\n\n" + tpl.en;
+      } else {
+        bcMsgInput.value = tpl[bcTplLang] || tpl.am;
+      }
+      updatePreview();
+    }
+
+    bcLangBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bcTplLang = btn.dataset.bcLang || "am";
+        bcLangBtns.forEach((b) => b.setAttribute("data-active", String(b === btn)));
+        if (lastTplKey) applyBroadcastTemplate(lastTplKey);
+      });
+    });
+    bcTplBtns.forEach((btn) => {
+      btn.addEventListener("click", () => applyBroadcastTemplate(btn.dataset.bcTpl));
+    });
   })();
 </script>
 {% endblock %}
