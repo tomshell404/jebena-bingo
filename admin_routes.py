@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import delete, func, or_, select, update
 
-from config import TEMPLATES_DIR, settings
+from config import DATA_DIR, DEFAULT_DB_PATH, TEMPLATES_DIR, settings
 from database import async_session_factory
 from game_engine import game_manager
 from models import (
@@ -814,6 +814,7 @@ async def admin_backup_page(request: Request):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
 
+    get_csrf_token(request)
     async with async_session_factory() as session:
         pending_count = await session.scalar(
             select(func.count(Transaction.id)).where(Transaction.status == "pending")
@@ -823,7 +824,16 @@ async def admin_backup_page(request: Request):
             "transactions": int(await session.scalar(select(func.count(Transaction.id))) or 0),
             "promos": int(await session.scalar(select(func.count(PromoCode.id))) or 0),
             "rounds": int(await session.scalar(select(func.count(GameRound.id))) or 0),
+            "audit_logs": int(await session.scalar(select(func.count(SettingAuditLog.id))) or 0),
         }
+
+    db_size_kb = round(DEFAULT_DB_PATH.stat().st_size / 1024.0, 1) if DEFAULT_DB_PATH.exists() else 0.0
+    storage_info = {
+        "data_dir": str(DATA_DIR),
+        "db_path": str(DEFAULT_DB_PATH),
+        "db_size_kb": db_size_kb,
+        "is_persistent_mount": str(DATA_DIR).startswith("/var/data"),
+    }
 
     return templates.TemplateResponse(
         request,
@@ -832,6 +842,7 @@ async def admin_backup_page(request: Request):
             "active_tab": "backup",
             "pending_count": int(pending_count or 0),
             "counts": counts,
+            "storage_info": storage_info,
             "flash": request.session.pop("flash", None),
         },
     )
@@ -850,10 +861,12 @@ async def admin_backup_export(request: Request):
         txs = (await session.scalars(select(Transaction).order_by(Transaction.id))).all()
         rounds = (await session.scalars(select(GameRound).order_by(GameRound.id))).all()
         cards = (await session.scalars(select(GameCard).order_by(GameCard.id))).all()
+        audits = (await session.scalars(select(SettingAuditLog).order_by(SettingAuditLog.id))).all()
 
     payload: Dict[str, Any] = {
-        "version": 1,
+        "version": 2,
         "exported_at": datetime.now(timezone.utc).isoformat(),
+        "data_dir": str(DATA_DIR),
         "tables": {
             "system_settings": [{"key": s.key, "value": s.value} for s in settings_rows],
             "users": [
@@ -866,10 +879,14 @@ async def admin_backup_export(request: Request):
                     "password_hash": u.password_hash,
                     "language": u.language,
                     "main_balance": u.main_balance,
+                    "withdrawable_balance": u.withdrawable_balance,
                     "bonus_balance": u.bonus_balance,
+                    "bonus_wager_required": u.bonus_wager_required,
+                    "bonus_wagered": u.bonus_wagered,
                     "locked_balance": u.locked_balance,
                     "referred_by": u.referred_by,
                     "referral_bonus_paid": u.referral_bonus_paid,
+                    "broadcast_opt_out": u.broadcast_opt_out,
                     "is_banned": u.is_banned,
                     "created_at": _dt_to_iso(u.created_at),
                 }
@@ -945,6 +962,17 @@ async def admin_backup_export(request: Request):
                 }
                 for gc in cards
             ],
+            "setting_audit_logs": [
+                {
+                    "id": al.id,
+                    "setting_key": al.setting_key,
+                    "old_value": al.old_value,
+                    "new_value": al.new_value,
+                    "admin_ip": al.admin_ip,
+                    "created_at": _dt_to_iso(al.created_at),
+                }
+                for al in audits
+            ],
         },
     }
 
@@ -957,138 +985,213 @@ async def admin_backup_export(request: Request):
     )
 
 
+def _validate_backup_payload(data: Any) -> Dict[str, list]:
+    if not isinstance(data, dict):
+        raise ValueError("Backup root must be a JSON object.")
+    tables = data.get("tables")
+    if not isinstance(tables, dict):
+        raise ValueError("Missing 'tables' object in backup file.")
+
+    required_lists = ["system_settings", "users", "promo_codes", "transactions", "game_rounds", "game_cards"]
+    for t_name in required_lists:
+        if t_name not in tables or not isinstance(tables[t_name], list):
+            raise ValueError(f"Missing or invalid '{t_name}' list in backup.")
+
+    for idx, s in enumerate(tables["system_settings"]):
+        if not isinstance(s, dict) or not s.get("key") or "value" not in s:
+            raise ValueError(f"Invalid system_settings entry at index {idx}.")
+    for idx, u in enumerate(tables["users"]):
+        if not isinstance(u, dict) or "id" not in u or "telegram_id" not in u or not u.get("full_name"):
+            raise ValueError(f"Invalid user entry at index {idx}.")
+    for idx, p in enumerate(tables["promo_codes"]):
+        if not isinstance(p, dict) or "id" not in p or not p.get("code") or "amount" not in p or "max_uses" not in p:
+            raise ValueError(f"Invalid promo_codes entry at index {idx}.")
+    for idx, tx in enumerate(tables["transactions"]):
+        if not isinstance(tx, dict) or "id" not in tx or "user_id" not in tx or not tx.get("type") or "amount" not in tx:
+            raise ValueError(f"Invalid transaction entry at index {idx}.")
+    for idx, gr in enumerate(tables["game_rounds"]):
+        if not isinstance(gr, dict) or "id" not in gr or "stake_amount" not in gr:
+            raise ValueError(f"Invalid game_rounds entry at index {idx}.")
+    for idx, gc in enumerate(tables["game_cards"]):
+        if not isinstance(gc, dict) or "id" not in gc or "round_id" not in gc or "user_id" not in gc or "grid_data" not in gc:
+            raise ValueError(f"Invalid game_cards entry at index {idx}.")
+    return tables
+
+
 @admin_router.post("/backup/import")
-async def admin_backup_import(request: Request, backup_file: UploadFile = File(...)):
+async def admin_backup_import(
+    request: Request,
+    backup_file: UploadFile = File(...),
+    csrf_token: Optional[str] = Form(default=None),
+):
+    is_ajax = "application/json" in request.headers.get("Accept", "")
     if not is_admin_authenticated(request):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
         return RedirectResponse(url="/admin/login", status_code=303)
+
+    if not _verify_csrf(request, csrf_token):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Invalid CSRF token"}, status_code=403)
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     try:
         raw_bytes = await backup_file.read()
+        if not raw_bytes or len(raw_bytes) > 50 * 1024 * 1024:
+            raise ValueError("Backup file is empty or exceeds 50 MB limit.")
         data = json.loads(raw_bytes.decode("utf-8"))
-        tables = data["tables"]
-        if not isinstance(tables, dict):
-            raise ValueError("Invalid backup format")
+        tables = _validate_backup_payload(data)
     except Exception as exc:
-        request.session["flash"] = f"Invalid backup JSON file: {exc}"
+        err_msg = f"Invalid backup file: {exc}"
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": err_msg}, status_code=400)
+        request.session["flash"] = err_msg
         return RedirectResponse(url="/admin/backup", status_code=303)
 
-    async with async_session_factory() as session:
-        # Clear in reverse foreign-key order
-        await session.execute(delete(GameCard))
-        await session.execute(delete(GameRound))
-        await session.execute(delete(Transaction))
-        await session.execute(delete(PromoRedemption))
-        await session.execute(delete(PromoCode))
-        await session.execute(delete(User))
-        await session.execute(delete(SystemSetting))
+    try:
+        async with async_session_factory() as session:
+            # Clear in reverse foreign-key order inside one atomic transaction
+            await session.execute(delete(GameCard))
+            await session.execute(delete(GameRound))
+            await session.execute(delete(Transaction))
+            await session.execute(delete(PromoRedemption))
+            await session.execute(delete(PromoCode))
+            await session.execute(delete(User))
+            await session.execute(delete(SystemSetting))
+            await session.execute(delete(SettingAuditLog))
 
-        for s in tables.get("system_settings", []):
-            session.add(SystemSetting(key=s["key"], value=s["value"]))
+            for s in tables.get("system_settings", []):
+                session.add(SystemSetting(key=s["key"], value=str(s["value"])))
 
-        for u in tables.get("users", []):
-            session.add(
-                User(
-                    id=u["id"],
-                    telegram_id=u["telegram_id"],
-                    username=u.get("username"),
-                    full_name=u["full_name"],
-                    phone_number=u.get("phone_number"),
-                    password_hash=u.get("password_hash"),
-                    language=u.get("language", "am"),
-                    main_balance=u.get("main_balance", 0.0),
-                    bonus_balance=u.get("bonus_balance", 0.0),
-                    locked_balance=u.get("locked_balance", 0.0),
-                    referred_by=u.get("referred_by"),
-                    referral_bonus_paid=u.get("referral_bonus_paid", False),
-                    is_banned=u.get("is_banned", False),
-                    created_at=_iso_to_dt(u.get("created_at")),
+            for u in tables.get("users", []):
+                session.add(
+                    User(
+                        id=u["id"],
+                        telegram_id=u["telegram_id"],
+                        username=u.get("username"),
+                        full_name=u["full_name"],
+                        phone_number=u.get("phone_number"),
+                        password_hash=u.get("password_hash"),
+                        language=u.get("language", "am"),
+                        main_balance=u.get("main_balance", 0.0),
+                        withdrawable_balance=u.get("withdrawable_balance", 0.0),
+                        bonus_balance=u.get("bonus_balance", 0.0),
+                        bonus_wager_required=u.get("bonus_wager_required", 0.0),
+                        bonus_wagered=u.get("bonus_wagered", 0.0),
+                        locked_balance=u.get("locked_balance", 0.0),
+                        referred_by=u.get("referred_by"),
+                        referral_bonus_paid=u.get("referral_bonus_paid", False),
+                        broadcast_opt_out=u.get("broadcast_opt_out", False),
+                        is_banned=u.get("is_banned", False),
+                        created_at=_iso_to_dt(u.get("created_at")),
+                    )
                 )
-            )
-        await session.flush()
+            await session.flush()
 
-        for p in tables.get("promo_codes", []):
-            session.add(
-                PromoCode(
-                    id=p["id"],
-                    code=p["code"],
-                    amount=p["amount"],
-                    max_uses=p["max_uses"],
-                    current_uses=p.get("current_uses", 0),
-                    is_active=p.get("is_active", True),
-                    created_at=_iso_to_dt(p.get("created_at")),
+            for p in tables.get("promo_codes", []):
+                session.add(
+                    PromoCode(
+                        id=p["id"],
+                        code=p["code"],
+                        amount=p["amount"],
+                        max_uses=p["max_uses"],
+                        current_uses=p.get("current_uses", 0),
+                        is_active=p.get("is_active", True),
+                        created_at=_iso_to_dt(p.get("created_at")),
+                    )
                 )
-            )
-        await session.flush()
+            await session.flush()
 
-        for r in tables.get("promo_redemptions", []):
-            session.add(
-                PromoRedemption(
-                    id=r["id"],
-                    user_id=r["user_id"],
-                    promo_id=r["promo_id"],
-                    redeemed_at=_iso_to_dt(r.get("redeemed_at")),
+            for r in tables.get("promo_redemptions", []):
+                session.add(
+                    PromoRedemption(
+                        id=r["id"],
+                        user_id=r["user_id"],
+                        promo_id=r["promo_id"],
+                        redeemed_at=_iso_to_dt(r.get("redeemed_at")),
+                    )
                 )
-            )
 
-        for tx in tables.get("transactions", []):
-            session.add(
-                Transaction(
-                    id=tx["id"],
-                    user_id=tx["user_id"],
-                    type=tx["type"],
-                    amount=tx["amount"],
-                    balance_type=tx.get("balance_type", "main"),
-                    method=tx.get("method"),
-                    reference_id=tx.get("reference_id"),
-                    account_number=tx.get("account_number"),
-                    account_name=tx.get("account_name"),
-                    status=tx.get("status", "pending"),
-                    admin_note=tx.get("admin_note"),
-                    created_at=_iso_to_dt(tx.get("created_at")),
-                    updated_at=_iso_to_dt(tx.get("updated_at")),
+            for tx in tables.get("transactions", []):
+                session.add(
+                    Transaction(
+                        id=tx["id"],
+                        user_id=tx["user_id"],
+                        type=tx["type"],
+                        amount=tx["amount"],
+                        balance_type=tx.get("balance_type", "main"),
+                        method=tx.get("method"),
+                        reference_id=tx.get("reference_id"),
+                        account_number=tx.get("account_number"),
+                        account_name=tx.get("account_name"),
+                        status=tx.get("status", "pending"),
+                        admin_note=tx.get("admin_note"),
+                        created_at=_iso_to_dt(tx.get("created_at")),
+                        updated_at=_iso_to_dt(tx.get("updated_at")),
+                    )
                 )
-            )
 
-        for gr in tables.get("game_rounds", []):
-            session.add(
-                GameRound(
-                    id=gr["id"],
-                    stake_amount=gr["stake_amount"],
-                    status=gr.get("status", "finished"),
-                    drawn_balls=gr.get("drawn_balls", []),
-                    winner_user_id=gr.get("winner_user_id"),
-                    winner_card_number=gr.get("winner_card_number"),
-                    win_pattern=gr.get("win_pattern"),
-                    total_pool=gr.get("total_pool", 0.0),
-                    house_commission=gr.get("house_commission", 0.0),
-                    prize_amount=gr.get("prize_amount", 0.0),
-                    started_at=_iso_to_dt(gr.get("started_at")),
-                    finished_at=_iso_to_dt(gr.get("finished_at")),
-                    created_at=_iso_to_dt(gr.get("created_at")),
+            for gr in tables.get("game_rounds", []):
+                session.add(
+                    GameRound(
+                        id=gr["id"],
+                        stake_amount=gr["stake_amount"],
+                        status=gr.get("status", "finished"),
+                        drawn_balls=gr.get("drawn_balls", []),
+                        winner_user_id=gr.get("winner_user_id"),
+                        winner_card_number=gr.get("winner_card_number"),
+                        win_pattern=gr.get("win_pattern"),
+                        total_pool=gr.get("total_pool", 0.0),
+                        house_commission=gr.get("house_commission", 0.0),
+                        prize_amount=gr.get("prize_amount", 0.0),
+                        started_at=_iso_to_dt(gr.get("started_at")),
+                        finished_at=_iso_to_dt(gr.get("finished_at")),
+                        created_at=_iso_to_dt(gr.get("created_at")),
+                    )
                 )
-            )
-        await session.flush()
+            await session.flush()
 
-        for gc in tables.get("game_cards", []):
-            session.add(
-                GameCard(
-                    id=gc["id"],
-                    round_id=gc["round_id"],
-                    user_id=gc["user_id"],
-                    card_number=gc["card_number"],
-                    grid_data=gc["grid_data"],
-                    stake_paid_main=gc.get("stake_paid_main", 0.0),
-                    stake_paid_bonus=gc.get("stake_paid_bonus", 0.0),
-                    created_at=_iso_to_dt(gc.get("created_at")),
+            for gc in tables.get("game_cards", []):
+                session.add(
+                    GameCard(
+                        id=gc["id"],
+                        round_id=gc["round_id"],
+                        user_id=gc["user_id"],
+                        card_number=gc["card_number"],
+                        grid_data=gc["grid_data"],
+                        stake_paid_main=gc.get("stake_paid_main", 0.0),
+                        stake_paid_bonus=gc.get("stake_paid_bonus", 0.0),
+                        created_at=_iso_to_dt(gc.get("created_at")),
+                    )
                 )
-            )
 
-        await session.commit()
+            for al in tables.get("setting_audit_logs", []):
+                session.add(
+                    SettingAuditLog(
+                        id=al["id"],
+                        setting_key=al["setting_key"],
+                        old_value=al.get("old_value", ""),
+                        new_value=al.get("new_value", ""),
+                        admin_ip=al.get("admin_ip", ""),
+                        created_at=_iso_to_dt(al.get("created_at")),
+                    )
+                )
+
+            await session.commit()
+    except Exception as exc:
+        err_msg = f"Restore failed cleanly (no data changed): {exc}"
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": err_msg}, status_code=400)
+        request.session["flash"] = err_msg
+        return RedirectResponse(url="/admin/backup", status_code=303)
 
     # Re-initialize live rooms so active round IDs are fresh
     await game_manager.start()
 
     u_cnt = len(tables.get("users", []))
     tx_cnt = len(tables.get("transactions", []))
-    request.session["flash"] = f"Backup restored successfully ({u_cnt} users, {tx_cnt} transactions)."
+    ok_msg = f"Backup restored successfully ({u_cnt} users, {tx_cnt} transactions)."
+    if is_ajax:
+        return JSONResponse({"ok": True, "message": ok_msg, "users": u_cnt, "transactions": tx_cnt})
+    request.session["flash"] = ok_msg
     return RedirectResponse(url="/admin/backup", status_code=303)

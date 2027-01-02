@@ -9,6 +9,8 @@ services:
     envVars:
       - key: PYTHONUTF8
         value: "1"
+      - key: DATA_DIR
+        value: "/var/data"
       - key: TEST_MODE
         value: "false"
       - key: BOT_USERNAME

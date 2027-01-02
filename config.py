@@ -8,6 +8,17 @@ STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
 
 
+def resolve_data_dir() -> Path:
+    raw = os.environ.get("DATA_DIR", "").strip()
+    target = Path(raw) if raw else (BASE_DIR / "data")
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+DATA_DIR = resolve_data_dir()
+DEFAULT_DB_PATH = DATA_DIR / "bingo_habesha.db"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
@@ -21,7 +32,7 @@ class Settings(BaseSettings):
     WEBAPP_URL: str = os.environ.get("RENDER_EXTERNAL_URL", "http://127.0.0.1:8000")
     TEST_MODE: bool = True
 
-    DATABASE_URL: str = f"sqlite+aiosqlite:///{(BASE_DIR / 'bingo_habesha.db').as_posix()}"
+    DATABASE_URL: str = f"sqlite+aiosqlite:///{DEFAULT_DB_PATH.as_posix()}"
 
     ADMIN_PASSWORD: str = "habesha_admin_2025"
     SESSION_SECRET: str = "bingo_habesha_dev_secret_key_change_in_prod"

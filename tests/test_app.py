@@ -194,14 +194,31 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_backup_page = client.get("/admin/backup")
         assert r_backup_page.status_code == 200
 
+        from config import DATA_DIR, DEFAULT_DB_PATH
+        assert DATA_DIR.exists()
+        assert DEFAULT_DB_PATH.parent == DATA_DIR
+
         r_export = client.get("/admin/backup/export")
         assert r_export.status_code == 200
         backup_json = r_export.json()
+        assert backup_json["version"] == 2
         assert "tables" in backup_json
         assert "users" in backup_json["tables"]
+        assert "setting_audit_logs" in backup_json["tables"]
+
+        # Corrupted backup file must be rejected cleanly (400) without wiping DB
+        r_bad_import = client.post(
+            "/admin/backup/import",
+            data={"csrf_token": settings_csrf},
+            files={"backup_file": ("bad.json", b'{"tables": {"users": "not-a-list"}}', "application/json")},
+            headers={"Accept": "application/json"},
+        )
+        assert r_bad_import.status_code == 400
+        assert r_bad_import.json()["ok"] is False
 
         r_import = client.post(
             "/admin/backup/import",
+            data={"csrf_token": settings_csrf},
             files={"backup_file": ("backup.json", r_export.content, "application/json")},
             follow_redirects=False,
         )

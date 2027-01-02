@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from config import settings
+from config import BASE_DIR, DATA_DIR, settings
 
 
 class Base(DeclarativeBase):
@@ -85,7 +85,16 @@ DEFAULT_SETTINGS = {
 
 
 async def init_db() -> None:
+    import shutil
     import models  # noqa: F401 - register models on Base.metadata
+
+    # One-time safe migration: if an old DB exists in project root and DATA_DIR has none, copy it without overwriting
+    if is_sqlite:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        legacy_db = BASE_DIR / "bingo_habesha.db"
+        target_db = DATA_DIR / "bingo_habesha.db"
+        if legacy_db.exists() and not target_db.exists():
+            shutil.copy2(legacy_db, target_db)
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
