@@ -58,15 +58,17 @@ $ch = curl_init($targetUrl);
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_FOLLOWLOCATION => true,
-    CURLOPT_CONNECTTIMEOUT => 15,
+    CURLOPT_MAXREDIRS => 5,
+    CURLOPT_CONNECTTIMEOUT => 12,
     CURLOPT_TIMEOUT => 25,
     CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
     CURLOPT_ENCODING => '',
-    CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2_0,
+    CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
     CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     CURLOPT_HTTPHEADER => [
         'Accept: text/html,application/xhtml+xml,application/pdf,*/*;q=0.9',
         'Accept-Language: en-US,en;q=0.9',
+        'Connection: close',
     ],
 ]);
 
@@ -75,6 +77,32 @@ $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
 $curlErr = curl_error($ch);
 curl_close($ch);
+
+// Fallback to PHP stream context if cURL timed out / failed to connect
+if (($body === false || $httpCode === 0) && ini_get('allow_url_fopen')) {
+    $ctx = stream_context_create([
+        'http' => [
+            'method' => 'GET',
+            'timeout' => 20,
+            'ignore_errors' => true,
+            'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\nAccept: text/html,application/pdf,*/*\r\nConnection: close\r\n",
+        ],
+    ]);
+    $streamBody = @file_get_contents($targetUrl, false, $ctx);
+    if ($streamBody !== false && strlen($streamBody) > 0) {
+        $body = $streamBody;
+        $httpCode = 200;
+        if (isset($http_response_header) && is_array($http_response_header)) {
+            foreach ($http_response_header as $hdr) {
+                if (preg_match('/^HTTP\/\S+\s+(\d+)/i', $hdr, $m)) {
+                    $httpCode = (int)$m[1];
+                } elseif (stripos($hdr, 'Content-Type:') === 0) {
+                    $contentType = trim(substr($hdr, 13));
+                }
+            }
+        }
+    }
+}
 
 if ($body === false || $httpCode !== 200 || strlen($body) === 0) {
     http_response_code($httpCode >= 400 ? $httpCode : 502);
