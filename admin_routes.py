@@ -3,18 +3,19 @@ import hmac
 import json
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 
 from config import DATA_DIR, DEFAULT_DB_PATH, TEMPLATES_DIR, settings
 from database import async_session_factory
 from game_engine import game_manager
 from models import (
+    AdminAuditLog,
     GameCard,
     GameRound,
     PromoCode,
@@ -153,16 +154,124 @@ async def admin_overview(request: Request):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
 
+    get_csrf_token(request)
+    now_utc = datetime.now(timezone.utc)
+    today_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    thirty_days_ago = today_start - timedelta(days=29)
+
     async with async_session_factory() as session:
-        user_count = await session.scalar(select(func.count(User.id)))
-        total_main = await session.scalar(select(func.coalesce(func.sum(User.main_balance), 0.0)))
-        total_withdrawable = await session.scalar(
-            select(func.coalesce(func.sum(User.withdrawable_balance), 0.0))
+        user_count = int(
+            await session.scalar(select(func.count(User.id)).where(User.is_deleted == False)) or 0  # noqa: E712
         )
-        total_bonus = await session.scalar(select(func.coalesce(func.sum(User.bonus_balance), 0.0)))
-        pending_count = await session.scalar(
-            select(func.count(Transaction.id)).where(Transaction.status == "pending")
+        active_tx_users = set(
+            (
+                await session.scalars(
+                    select(Transaction.user_id).where(Transaction.created_at >= today_start).distinct()
+                )
+            ).all()
         )
+        active_card_users = set(
+            (
+                await session.scalars(
+                    select(GameCard.user_id).where(GameCard.created_at >= today_start).distinct()
+                )
+            ).all()
+        )
+        active_today = len(active_tx_users | active_card_users)
+
+        total_deposits = float(
+            await session.scalar(
+                select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
+                    Transaction.type == "deposit",
+                    Transaction.status == "approved",
+                )
+            )
+            or 0.0
+        )
+        total_withdrawals = float(
+            await session.scalar(
+                select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
+                    Transaction.type == "withdrawal",
+                    Transaction.status == "approved",
+                )
+            )
+            or 0.0
+        )
+        commission_earned = float(
+            await session.scalar(
+                select(func.coalesce(func.sum(GameRound.house_commission), 0.0)).where(
+                    GameRound.status == "finished"
+                )
+            )
+            or 0.0
+        )
+        bonus_given = float(
+            await session.scalar(
+                select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
+                    Transaction.type.in_(["welcome_bonus", "deposit_bonus", "promo", "referral"]),
+                    Transaction.status == "completed",
+                )
+            )
+            or 0.0
+        )
+        total_main = float(await session.scalar(select(func.coalesce(func.sum(User.main_balance), 0.0))) or 0.0)
+        total_withdrawable = float(
+            await session.scalar(select(func.coalesce(func.sum(User.withdrawable_balance), 0.0))) or 0.0
+        )
+        total_bonus = float(await session.scalar(select(func.coalesce(func.sum(User.bonus_balance), 0.0))) or 0.0)
+        pending_count = int(
+            await session.scalar(select(func.count(Transaction.id)).where(Transaction.status == "pending")) or 0
+        )
+
+        # Build real 30-day daily chart data
+        day_buckets: Dict[str, Dict[str, float]] = {}
+        for i in range(30):
+            d = (thirty_days_ago + timedelta(days=i)).strftime("%Y-%m-%d")
+            day_buckets[d] = {"date": d, "label": (thirty_days_ago + timedelta(days=i)).strftime("%m/%d"), "deposits": 0.0, "withdrawals": 0.0, "commission": 0.0}
+
+        recent_txs_30 = (
+            await session.scalars(
+                select(Transaction).where(
+                    Transaction.created_at >= thirty_days_ago,
+                    Transaction.type.in_(["deposit", "withdrawal"]),
+                    Transaction.status == "approved",
+                )
+            )
+        ).all()
+        for tx in recent_txs_30:
+            if tx.created_at:
+                k = tx.created_at.strftime("%Y-%m-%d")
+                if k in day_buckets:
+                    if tx.type == "deposit":
+                        day_buckets[k]["deposits"] = round(day_buckets[k]["deposits"] + tx.amount, 2)
+                    else:
+                        day_buckets[k]["withdrawals"] = round(day_buckets[k]["withdrawals"] + tx.amount, 2)
+
+        recent_rounds_30 = (
+            await session.scalars(
+                select(GameRound).where(
+                    GameRound.created_at >= thirty_days_ago,
+                    GameRound.status == "finished",
+                )
+            )
+        ).all()
+        for gr in recent_rounds_30:
+            if gr.created_at:
+                k = gr.created_at.strftime("%Y-%m-%d")
+                if k in day_buckets:
+                    day_buckets[k]["commission"] = round(day_buckets[k]["commission"] + gr.house_commission, 2)
+
+        chart_30d = list(day_buckets.values())
+        chart_7d = chart_30d[-7:]
+
+        recent_activity = (
+            await session.execute(
+                select(Transaction, User)
+                .join(User, Transaction.user_id == User.id)
+                .order_by(Transaction.id.desc())
+                .limit(12)
+            )
+        ).all()
 
     rooms_summary = [
         {
@@ -182,11 +291,19 @@ async def admin_overview(request: Request):
         "admin_overview.html",
         {
             "active_tab": "overview",
-            "user_count": user_count or 0,
-            "pending_count": int(pending_count or 0),
-            "total_main": total_main or 0.0,
-            "total_withdrawable": total_withdrawable or 0.0,
-            "total_bonus": total_bonus or 0.0,
+            "user_count": user_count,
+            "active_today": active_today,
+            "total_deposits": total_deposits,
+            "total_withdrawals": total_withdrawals,
+            "commission_earned": commission_earned,
+            "bonus_given": bonus_given,
+            "pending_count": pending_count,
+            "total_main": total_main,
+            "total_withdrawable": total_withdrawable,
+            "total_bonus": total_bonus,
+            "chart_7d": chart_7d,
+            "chart_30d": chart_30d,
+            "recent_activity": recent_activity,
             "rooms_summary": rooms_summary,
             "flash": request.session.pop("flash", None),
         },
@@ -197,24 +314,68 @@ async def admin_overview(request: Request):
 async def admin_transactions(
     request: Request,
     status: str = Query(default="pending"),
+    q: Optional[str] = Query(default=None),
+    method: str = Query(default="all"),
+    sort: str = Query(default="newest"),
+    page: int = Query(default=1, ge=1),
 ):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
 
+    get_csrf_token(request)
     status_filter = status if status in ("pending", "approved", "rejected", "all") else "pending"
+    method_filter = method if method in ("all", "telebirr", "cbe_birr", "cbe") else "all"
+    sort_key = sort if sort in ("newest", "oldest", "amount_desc", "amount_asc") else "newest"
+    search_q = (q or "").strip()
+    per_page = 25
 
     async with async_session_factory() as session:
-        pending_count = await session.scalar(
-            select(func.count(Transaction.id)).where(Transaction.status == "pending")
+        pending_count = int(
+            await session.scalar(select(func.count(Transaction.id)).where(Transaction.status == "pending")) or 0
         )
         stmt = (
             select(Transaction, User)
             .join(User, Transaction.user_id == User.id)
             .where(Transaction.type.in_(["deposit", "withdrawal"]))
         )
+        count_stmt = (
+            select(func.count(Transaction.id))
+            .join(User, Transaction.user_id == User.id)
+            .where(Transaction.type.in_(["deposit", "withdrawal"]))
+        )
         if status_filter != "all":
             stmt = stmt.where(Transaction.status == status_filter)
-        rows = (await session.execute(stmt.order_by(Transaction.id.desc()).limit(100))).all()
+            count_stmt = count_stmt.where(Transaction.status == status_filter)
+        if method_filter != "all":
+            stmt = stmt.where(Transaction.method == method_filter)
+            count_stmt = count_stmt.where(Transaction.method == method_filter)
+        if search_q:
+            like = f"%{search_q}%"
+            flt = or_(
+                User.full_name.ilike(like),
+                User.phone_number.ilike(like),
+                Transaction.reference_id.ilike(like),
+                Transaction.account_number.ilike(like),
+            )
+            stmt = stmt.where(flt)
+            count_stmt = count_stmt.where(flt)
+
+        total_rows = int(await session.scalar(count_stmt) or 0)
+        total_pages = max(1, (total_rows + per_page - 1) // per_page)
+        cur_page = min(page, total_pages)
+
+        order_col = {
+            "newest": Transaction.id.desc(),
+            "oldest": Transaction.id.asc(),
+            "amount_desc": Transaction.amount.desc(),
+            "amount_asc": Transaction.amount.asc(),
+        }[sort_key]
+
+        rows = (
+            await session.execute(
+                stmt.order_by(order_col).offset((cur_page - 1) * per_page).limit(per_page)
+            )
+        ).all()
         tb_base = await get_setting_str(session, "telebirr_receipt_base_url", "https://transactioninfo.ethiotelecom.et")
         cb_base = await get_setting_str(session, "cbebirr_receipt_base_url", "https://cbepay1.cbe.com.et")
         cb_number = await get_setting_str(session, "cbe_birr_number", "0912616604")
@@ -226,8 +387,14 @@ async def admin_transactions(
         "admin_transactions.html",
         {
             "active_tab": "transactions",
-            "pending_count": int(pending_count or 0),
+            "pending_count": pending_count,
             "status_filter": status_filter,
+            "method_filter": method_filter,
+            "sort_key": sort_key,
+            "search_q": search_q,
+            "page": cur_page,
+            "total_pages": total_pages,
+            "total_rows": total_rows,
             "rows": rows,
             "tb_base": tb_base.rstrip("/"),
             "cb_base": cb_base.rstrip("/"),
@@ -242,29 +409,58 @@ async def admin_reverify_tx(
     request: Request,
     tx_id: int,
     next_url: str = Form("/admin/transactions?status=pending"),
+    csrf_token: Optional[str] = Form(default=None),
 ):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
     from deposit_verifier import reverify_pending_deposit
 
     bot = getattr(request.app.state, "bot", None)
     _, msg = await reverify_pending_deposit(tx_id, bot=bot)
     request.session["flash"] = msg
-    return RedirectResponse(url=next_url, status_code=303)
+    target = next_url if next_url.startswith("/admin") else "/admin/transactions?status=pending"
+    return RedirectResponse(url=target, status_code=303)
 
 
 @admin_router.get("/users", response_class=HTMLResponse)
-async def admin_users(request: Request, q: Optional[str] = Query(default=None)):
+async def admin_users(
+    request: Request,
+    q: Optional[str] = Query(default=None),
+    status: str = Query(default="active"),
+    sort: str = Query(default="newest"),
+    page: int = Query(default=1, ge=1),
+):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
 
+    get_csrf_token(request)
     search_q = (q or "").strip()
+    status_filter = status if status in ("all", "active", "banned", "deleted") else "active"
+    sort_key = sort if sort in ("newest", "main_desc", "winning_desc", "bonus_desc") else "newest"
+    per_page = 25
 
     async with async_session_factory() as session:
-        pending_count = await session.scalar(
-            select(func.count(Transaction.id)).where(Transaction.status == "pending")
+        pending_count = int(
+            await session.scalar(select(func.count(Transaction.id)).where(Transaction.status == "pending")) or 0
         )
         user_stmt = select(User)
+        count_stmt = select(func.count(User.id))
+
+        if status_filter == "active":
+            flt_st = and_(User.is_deleted == False, User.is_banned == False)  # noqa: E712
+        elif status_filter == "banned":
+            flt_st = and_(User.is_deleted == False, User.is_banned == True)  # noqa: E712
+        elif status_filter == "deleted":
+            flt_st = User.is_deleted == True  # noqa: E712
+        else:
+            flt_st = None
+
+        if flt_st is not None:
+            user_stmt = user_stmt.where(flt_st)
+            count_stmt = count_stmt.where(flt_st)
+
         if search_q:
             like_pattern = f"%{search_q}%"
             filters = [
@@ -274,43 +470,180 @@ async def admin_users(request: Request, q: Optional[str] = Query(default=None)):
             ]
             if search_q.isdigit():
                 filters.append(User.telegram_id == int(search_q))
-            user_stmt = user_stmt.where(or_(*filters))
-        users = (await session.scalars(user_stmt.order_by(User.id.desc()).limit(100))).all()
+            q_flt = or_(*filters)
+            user_stmt = user_stmt.where(q_flt)
+            count_stmt = count_stmt.where(q_flt)
+
+        total_rows = int(await session.scalar(count_stmt) or 0)
+        total_pages = max(1, (total_rows + per_page - 1) // per_page)
+        cur_page = min(page, total_pages)
+
+        order_col = {
+            "newest": User.id.desc(),
+            "main_desc": User.main_balance.desc(),
+            "winning_desc": User.withdrawable_balance.desc(),
+            "bonus_desc": User.bonus_balance.desc(),
+        }[sort_key]
+
+        users = (
+            await session.scalars(user_stmt.order_by(order_col).offset((cur_page - 1) * per_page).limit(per_page))
+        ).all()
 
     return templates.TemplateResponse(
         request,
         "admin_users.html",
         {
             "active_tab": "users",
-            "pending_count": int(pending_count or 0),
+            "pending_count": pending_count,
             "users": users,
             "search_q": search_q,
+            "status_filter": status_filter,
+            "sort_key": sort_key,
+            "page": cur_page,
+            "total_pages": total_pages,
+            "total_rows": total_rows,
             "flash": request.session.pop("flash", None),
         },
     )
 
 
+@admin_router.get("/api/users/{user_id}")
+async def admin_api_user_detail(request: Request, user_id: int):
+    if not is_admin_authenticated(request):
+        return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
+    async with async_session_factory() as session:
+        user = await session.scalar(select(User).where(User.id == user_id))
+        if user is None:
+            return JSONResponse({"ok": False, "detail": "User not found"}, status_code=404)
+        txs = (
+            await session.scalars(
+                select(Transaction).where(Transaction.user_id == user.id).order_by(Transaction.id.desc()).limit(30)
+            )
+        ).all()
+    return {
+        "ok": True,
+        "user": {
+            "id": user.id,
+            "telegram_id": user.telegram_id,
+            "username": user.username,
+            "full_name": user.full_name,
+            "phone_number": user.phone_number,
+            "language": user.language,
+            "main_balance": user.main_balance,
+            "withdrawable_balance": user.withdrawable_balance,
+            "bonus_balance": user.bonus_balance,
+            "bonus_wager_required": user.bonus_wager_required,
+            "bonus_wagered": user.bonus_wagered,
+            "locked_balance": user.locked_balance,
+            "is_banned": user.is_banned,
+            "is_deleted": user.is_deleted,
+            "created_at": _dt_to_iso(user.created_at),
+        },
+        "transactions": [
+            {
+                "id": tx.id,
+                "type": tx.type,
+                "amount": tx.amount,
+                "balance_type": tx.balance_type,
+                "method": tx.method,
+                "reference_id": tx.reference_id,
+                "status": tx.status,
+                "admin_note": tx.admin_note,
+                "created_at": _dt_to_iso(tx.created_at),
+            }
+            for tx in txs
+        ],
+    }
+
+
 @admin_router.get("/promos", response_class=HTMLResponse)
-async def admin_promos(request: Request):
+async def admin_promos(
+    request: Request,
+    q: Optional[str] = Query(default=None),
+    status: str = Query(default="all"),
+    page: int = Query(default=1, ge=1),
+):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
 
+    get_csrf_token(request)
+    search_q = (q or "").strip().upper()
+    status_filter = status if status in ("all", "active", "inactive") else "all"
+    per_page = 25
+
     async with async_session_factory() as session:
-        pending_count = await session.scalar(
-            select(func.count(Transaction.id)).where(Transaction.status == "pending")
+        pending_count = int(
+            await session.scalar(select(func.count(Transaction.id)).where(Transaction.status == "pending")) or 0
         )
-        promos = (await session.scalars(select(PromoCode).order_by(PromoCode.id.desc()).limit(50))).all()
+        stmt = select(PromoCode)
+        count_stmt = select(func.count(PromoCode.id))
+        if status_filter == "active":
+            stmt = stmt.where(PromoCode.is_active == True)  # noqa: E712
+            count_stmt = count_stmt.where(PromoCode.is_active == True)  # noqa: E712
+        elif status_filter == "inactive":
+            stmt = stmt.where(PromoCode.is_active == False)  # noqa: E712
+            count_stmt = count_stmt.where(PromoCode.is_active == False)  # noqa: E712
+        if search_q:
+            stmt = stmt.where(PromoCode.code.ilike(f"%{search_q}%"))
+            count_stmt = count_stmt.where(PromoCode.code.ilike(f"%{search_q}%"))
+
+        total_rows = int(await session.scalar(count_stmt) or 0)
+        total_pages = max(1, (total_rows + per_page - 1) // per_page)
+        cur_page = min(page, total_pages)
+        promos = (
+            await session.scalars(
+                stmt.order_by(PromoCode.id.desc()).offset((cur_page - 1) * per_page).limit(per_page)
+            )
+        ).all()
 
     return templates.TemplateResponse(
         request,
         "admin_promos.html",
         {
             "active_tab": "promos",
-            "pending_count": int(pending_count or 0),
+            "pending_count": pending_count,
             "promos": promos,
+            "search_q": search_q,
+            "status_filter": status_filter,
+            "page": cur_page,
+            "total_pages": total_pages,
+            "total_rows": total_rows,
             "flash": request.session.pop("flash", None),
         },
     )
+
+
+@admin_router.get("/api/promos/{promo_id}/redemptions")
+async def admin_api_promo_redemptions(request: Request, promo_id: int):
+    if not is_admin_authenticated(request):
+        return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
+    async with async_session_factory() as session:
+        promo = await session.scalar(select(PromoCode).where(PromoCode.id == promo_id))
+        if promo is None:
+            return JSONResponse({"ok": False, "detail": "Promo code not found"}, status_code=404)
+        rows = (
+            await session.execute(
+                select(PromoRedemption, User)
+                .join(User, PromoRedemption.user_id == User.id)
+                .where(PromoRedemption.promo_id == promo_id)
+                .order_by(PromoRedemption.id.desc())
+                .limit(100)
+            )
+        ).all()
+    return {
+        "ok": True,
+        "promo": {"id": promo.id, "code": promo.code, "amount": promo.amount},
+        "redemptions": [
+            {
+                "id": r.id,
+                "user_name": u.full_name,
+                "telegram_id": u.telegram_id,
+                "phone_number": r.phone_number or u.phone_number or "—",
+                "redeemed_at": _dt_to_iso(r.redeemed_at),
+            }
+            for r, u in rows
+        ],
+    }
 
 
 @admin_router.get("/settings", response_class=HTMLResponse)
@@ -343,6 +676,11 @@ async def admin_settings_page(request: Request):
                 select(SettingAuditLog).order_by(SettingAuditLog.id.desc()).limit(25)
             )
         ).all()
+        money_audit_logs = (
+            await session.scalars(
+                select(AdminAuditLog).order_by(AdminAuditLog.id.desc()).limit(30)
+            )
+        ).all()
 
     return templates.TemplateResponse(
         request,
@@ -355,6 +693,7 @@ async def admin_settings_page(request: Request):
             "eligible_broadcast_count": int(eligible_broadcast_count or 0),
             "opted_out_count": int(opted_out_count or 0),
             "audit_logs": audit_logs,
+            "money_audit_logs": money_audit_logs,
             "flash": request.session.pop("flash", None),
         },
     )
@@ -365,12 +704,49 @@ async def admin_decide_tx(
     request: Request,
     tx_id: int,
     decision: str = Form(...),
+    reason: str = Form(""),
     next_url: str = Form("/admin/transactions"),
+    csrf_token: Optional[str] = Form(default=None),
 ):
+    is_ajax = "application/json" in request.headers.get("Accept", "")
     if not is_admin_authenticated(request):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
         return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Invalid CSRF token"}, status_code=403)
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    approve = decision == "approve"
+    clean_reason = (reason or "").strip()
+    if not approve and not clean_reason:
+        msg = "A rejection reason is required."
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+        request.session["flash"] = msg
+        return RedirectResponse(url="/admin/transactions", status_code=303)
+
     bot = getattr(request.app.state, "bot", None)
-    _, msg = await process_transaction_decision(tx_id, approve=(decision == "approve"), bot=bot)
+    note = clean_reason if not approve else (clean_reason or "Approved by admin")
+    ok, msg = await process_transaction_decision(tx_id, approve=approve, bot=bot, admin_note=note)
+    if ok:
+        async with async_session_factory() as session:
+            session.add(
+                AdminAuditLog(
+                    action_type="tx_decision",
+                    target_ref=f"tx#{tx_id}",
+                    summary=f"Transaction #{tx_id} {'approved' if approve else 'rejected'}",
+                    old_value="pending",
+                    new_value="approved" if approve else "rejected",
+                    reason=note,
+                    admin_ip=_client_ip(request),
+                )
+            )
+            await session.commit()
+
+    if is_ajax:
+        return JSONResponse({"ok": ok, "message": msg, "detail": msg}, status_code=200 if ok else 400)
     request.session["flash"] = msg
     target = next_url if next_url.startswith("/admin") else "/admin/transactions"
     return RedirectResponse(url=target, status_code=303)
@@ -542,19 +918,130 @@ async def admin_create_promo(
     code: str = Form(...),
     amount: float = Form(...),
     max_uses: int = Form(100),
+    expires_at: str = Form(""),
+    csrf_token: Optional[str] = Form(default=None),
 ):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     clean_code = code.strip().upper()
+    if not clean_code or len(clean_code) > 64 or amount <= 0 or max_uses < 1:
+        request.session["flash"] = "Invalid promo code parameters."
+        return RedirectResponse(url="/admin/promos", status_code=303)
+
+    exp_dt: Optional[datetime] = None
+    if (expires_at or "").strip():
+        try:
+            exp_dt = datetime.fromisoformat(expires_at.strip())
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(hour=23, minute=59, second=59, tzinfo=timezone.utc)
+        except ValueError:
+            request.session["flash"] = "Invalid expiry date format."
+            return RedirectResponse(url="/admin/promos", status_code=303)
+
     async with async_session_factory() as session:
         existing = await session.scalar(select(PromoCode).where(PromoCode.code == clean_code))
         if existing:
             request.session["flash"] = f"Promo {clean_code} already exists."
         else:
-            session.add(PromoCode(code=clean_code, amount=amount, max_uses=max_uses, is_active=True))
+            session.add(
+                PromoCode(
+                    code=clean_code,
+                    amount=round(amount, 2),
+                    max_uses=max_uses,
+                    expires_at=exp_dt,
+                    is_active=True,
+                )
+            )
+            session.add(
+                AdminAuditLog(
+                    action_type="promo_create",
+                    target_ref=clean_code,
+                    summary=f"Created promo {clean_code}: {amount:.2f} ETB x {max_uses}",
+                    new_value=f"{amount:.2f} ETB x {max_uses}",
+                    admin_ip=_client_ip(request),
+                )
+            )
             await session.commit()
             request.session["flash"] = f"Promo {clean_code} created."
+    return RedirectResponse(url="/admin/promos", status_code=303)
+
+
+@admin_router.post("/promos/{promo_id}/edit")
+async def admin_edit_promo(
+    request: Request,
+    promo_id: int,
+    amount: float = Form(...),
+    max_uses: int = Form(...),
+    expires_at: str = Form(""),
+    csrf_token: Optional[str] = Form(default=None),
+):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    exp_dt: Optional[datetime] = None
+    if (expires_at or "").strip():
+        exp_dt = datetime.fromisoformat(expires_at.strip())
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(hour=23, minute=59, second=59, tzinfo=timezone.utc)
+
+    async with async_session_factory() as session:
+        promo = await session.scalar(select(PromoCode).where(PromoCode.id == promo_id))
+        if promo is None:
+            request.session["flash"] = "Promo code not found."
+            return RedirectResponse(url="/admin/promos", status_code=303)
+        old_desc = f"{promo.amount:.2f} ETB x {promo.max_uses}"
+        promo.amount = round(max(0.01, amount), 2)
+        promo.max_uses = max(promo.current_uses, max_uses)
+        promo.expires_at = exp_dt
+        session.add(
+            AdminAuditLog(
+                action_type="promo_edit",
+                target_ref=promo.code,
+                summary=f"Edited promo {promo.code}",
+                old_value=old_desc,
+                new_value=f"{promo.amount:.2f} ETB x {promo.max_uses}",
+                admin_ip=_client_ip(request),
+            )
+        )
+        await session.commit()
+        request.session["flash"] = f"Promo {promo.code} updated."
+    return RedirectResponse(url="/admin/promos", status_code=303)
+
+
+@admin_router.post("/promos/{promo_id}/toggle")
+async def admin_toggle_promo(
+    request: Request,
+    promo_id: int,
+    csrf_token: Optional[str] = Form(default=None),
+):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    async with async_session_factory() as session:
+        promo = await session.scalar(select(PromoCode).where(PromoCode.id == promo_id))
+        if promo is None:
+            request.session["flash"] = "Promo code not found."
+            return RedirectResponse(url="/admin/promos", status_code=303)
+        promo.is_active = not promo.is_active
+        state_str = "activated" if promo.is_active else "deactivated"
+        session.add(
+            AdminAuditLog(
+                action_type="promo_toggle",
+                target_ref=promo.code,
+                summary=f"Promo {promo.code} {state_str}",
+                new_value=state_str,
+                admin_ip=_client_ip(request),
+            )
+        )
+        await session.commit()
+        request.session["flash"] = f"Promo {promo.code} {state_str}."
     return RedirectResponse(url="/admin/promos", status_code=303)
 
 
@@ -698,11 +1185,20 @@ async def admin_adjust_user_balance(
     user_id: int,
     amount: float = Form(...),
     balance_type: str = Form("main"),
+    reason: str = Form(""),
+    csrf_token: Optional[str] = Form(default=None),
 ):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
-    bal_type = "bonus" if balance_type == "bonus" else "main"
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        request.session["flash"] = "A reason is required for balance adjustments."
+        return RedirectResponse(url="/admin/users", status_code=303)
+
+    bal_type = balance_type if balance_type in ("main", "winning", "bonus") else "main"
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.id == user_id))
         if user is None:
@@ -710,17 +1206,28 @@ async def admin_adjust_user_balance(
             return RedirectResponse(url="/admin/users", status_code=303)
 
         if bal_type == "bonus":
+            old_val = user.bonus_balance
             new_val = round(user.bonus_balance + amount, 2)
             if new_val < 0:
                 request.session["flash"] = "Cannot reduce bonus balance below 0."
                 return RedirectResponse(url="/admin/users", status_code=303)
             user.bonus_balance = new_val
+        elif bal_type == "winning":
+            old_val = user.withdrawable_balance
+            new_val = round(user.withdrawable_balance + amount, 2)
+            if new_val < 0 or round(user.main_balance + amount, 2) < 0:
+                request.session["flash"] = "Cannot reduce winning/main balance below 0."
+                return RedirectResponse(url="/admin/users", status_code=303)
+            user.withdrawable_balance = new_val
+            user.main_balance = round(user.main_balance + amount, 2)
         else:
+            old_val = user.main_balance
             new_val = round(user.main_balance + amount, 2)
             if new_val < 0:
                 request.session["flash"] = "Cannot reduce main balance below 0."
                 return RedirectResponse(url="/admin/users", status_code=303)
             user.main_balance = new_val
+            user.withdrawable_balance = round(min(user.withdrawable_balance, user.main_balance), 2)
 
         session.add(
             Transaction(
@@ -730,6 +1237,18 @@ async def admin_adjust_user_balance(
                 balance_type=bal_type,
                 status="completed",
                 reference_id="web_admin",
+                admin_note=clean_reason,
+            )
+        )
+        session.add(
+            AdminAuditLog(
+                action_type="balance_adjust",
+                target_ref=f"user#{user.id} ({user.telegram_id})",
+                summary=f"Adjusted {user.full_name} {bal_type} balance",
+                old_value=f"{old_val:.2f} ETB",
+                new_value=f"{new_val:.2f} ETB",
+                reason=clean_reason,
+                admin_ip=_client_ip(request),
             )
         )
         await session.commit()
@@ -742,7 +1261,7 @@ async def admin_adjust_user_balance(
         try:
             await bot.send_message(
                 tg_id,
-                f"💳 Admin adjusted your <b>{bal_type}</b> balance: <b>{sign}{amount:.2f} ETB</b>.",
+                f"Admin adjusted your <b>{bal_type}</b> balance: <b>{sign}{amount:.2f} ETB</b>.",
                 parse_mode="HTML",
             )
         except Exception:
@@ -754,9 +1273,15 @@ async def admin_adjust_user_balance(
 
 
 @admin_router.post("/users/{user_id}/toggle-ban")
-async def admin_toggle_user_ban(request: Request, user_id: int):
+async def admin_toggle_user_ban(
+    request: Request,
+    user_id: int,
+    csrf_token: Optional[str] = Form(default=None),
+):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.id == user_id))
@@ -766,6 +1291,15 @@ async def admin_toggle_user_ban(request: Request, user_id: int):
         user.is_banned = not user.is_banned
         status_word = "banned" if user.is_banned else "unbanned"
         full_name = user.full_name
+        session.add(
+            AdminAuditLog(
+                action_type="user_ban",
+                target_ref=f"user#{user.id}",
+                summary=f"User {full_name} {status_word}",
+                new_value=status_word,
+                admin_ip=_client_ip(request),
+            )
+        )
         await session.commit()
 
     request.session["flash"] = f"User {full_name} has been {status_word}."
@@ -773,9 +1307,15 @@ async def admin_toggle_user_ban(request: Request, user_id: int):
 
 
 @admin_router.post("/users/{user_id}/delete")
-async def admin_delete_user(request: Request, user_id: int):
+async def admin_delete_user(
+    request: Request,
+    user_id: int,
+    csrf_token: Optional[str] = Form(default=None),
+):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
+    if not _verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.id == user_id))
@@ -784,15 +1324,21 @@ async def admin_delete_user(request: Request, user_id: int):
             return RedirectResponse(url="/admin/users", status_code=303)
 
         full_name = user.full_name
-        await session.execute(
-            update(GameRound)
-            .where(GameRound.winner_user_id == user.id)
-            .values(winner_user_id=None)
+        user.is_deleted = True
+        user.is_banned = True
+        user.deleted_at = datetime.now(timezone.utc)
+        session.add(
+            AdminAuditLog(
+                action_type="user_delete",
+                target_ref=f"user#{user.id} ({user.telegram_id})",
+                summary=f"Soft-deleted user {full_name} (financial records preserved)",
+                new_value="deleted",
+                admin_ip=_client_ip(request),
+            )
         )
-        await session.delete(user)
         await session.commit()
 
-    request.session["flash"] = f"User {full_name} has been deleted."
+    request.session["flash"] = f"User {full_name} soft-deleted (financial records preserved)."
     return RedirectResponse(url="/admin/users", status_code=303)
 
 
@@ -809,50 +1355,13 @@ def _iso_to_dt(val: Optional[str]) -> Optional[datetime]:
     return dt
 
 
-@admin_router.get("/backup", response_class=HTMLResponse)
-async def admin_backup_page(request: Request):
-    if not is_admin_authenticated(request):
-        return RedirectResponse(url="/admin/login", status_code=303)
-
-    get_csrf_token(request)
-    async with async_session_factory() as session:
-        pending_count = await session.scalar(
-            select(func.count(Transaction.id)).where(Transaction.status == "pending")
-        )
-        counts = {
-            "users": int(await session.scalar(select(func.count(User.id))) or 0),
-            "transactions": int(await session.scalar(select(func.count(Transaction.id))) or 0),
-            "promos": int(await session.scalar(select(func.count(PromoCode.id))) or 0),
-            "rounds": int(await session.scalar(select(func.count(GameRound.id))) or 0),
-            "audit_logs": int(await session.scalar(select(func.count(SettingAuditLog.id))) or 0),
-        }
-
-    db_size_kb = round(DEFAULT_DB_PATH.stat().st_size / 1024.0, 1) if DEFAULT_DB_PATH.exists() else 0.0
-    storage_info = {
-        "data_dir": str(DATA_DIR),
-        "db_path": str(DEFAULT_DB_PATH),
-        "db_size_kb": db_size_kb,
-        "is_persistent_mount": str(DATA_DIR).startswith("/var/data"),
-    }
-
-    return templates.TemplateResponse(
-        request,
-        "admin_backup.html",
-        {
-            "active_tab": "backup",
-            "pending_count": int(pending_count or 0),
-            "counts": counts,
-            "storage_info": storage_info,
-            "flash": request.session.pop("flash", None),
-        },
-    )
+def _backups_dir():
+    bdir = DATA_DIR / "backups"
+    bdir.mkdir(parents=True, exist_ok=True)
+    return bdir
 
 
-@admin_router.get("/backup/export")
-async def admin_backup_export(request: Request):
-    if not is_admin_authenticated(request):
-        return RedirectResponse(url="/admin/login", status_code=303)
-
+async def _build_backup_payload() -> Dict[str, Any]:
     async with async_session_factory() as session:
         settings_rows = (await session.scalars(select(SystemSetting))).all()
         users = (await session.scalars(select(User).order_by(User.id))).all()
@@ -862,8 +1371,9 @@ async def admin_backup_export(request: Request):
         rounds = (await session.scalars(select(GameRound).order_by(GameRound.id))).all()
         cards = (await session.scalars(select(GameCard).order_by(GameCard.id))).all()
         audits = (await session.scalars(select(SettingAuditLog).order_by(SettingAuditLog.id))).all()
+        admin_audits = (await session.scalars(select(AdminAuditLog).order_by(AdminAuditLog.id))).all()
 
-    payload: Dict[str, Any] = {
+    return {
         "version": 2,
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "data_dir": str(DATA_DIR),
@@ -888,6 +1398,8 @@ async def admin_backup_export(request: Request):
                     "referral_bonus_paid": u.referral_bonus_paid,
                     "broadcast_opt_out": u.broadcast_opt_out,
                     "is_banned": u.is_banned,
+                    "is_deleted": u.is_deleted,
+                    "deleted_at": _dt_to_iso(u.deleted_at),
                     "created_at": _dt_to_iso(u.created_at),
                 }
                 for u in users
@@ -900,6 +1412,7 @@ async def admin_backup_export(request: Request):
                     "max_uses": p.max_uses,
                     "current_uses": p.current_uses,
                     "is_active": p.is_active,
+                    "expires_at": _dt_to_iso(p.expires_at),
                     "created_at": _dt_to_iso(p.created_at),
                 }
                 for p in promos
@@ -909,6 +1422,7 @@ async def admin_backup_export(request: Request):
                     "id": r.id,
                     "user_id": r.user_id,
                     "promo_id": r.promo_id,
+                    "phone_number": r.phone_number,
                     "redeemed_at": _dt_to_iso(r.redeemed_at),
                 }
                 for r in redemptions
@@ -973,13 +1487,104 @@ async def admin_backup_export(request: Request):
                 }
                 for al in audits
             ],
+            "admin_audit_logs": [
+                {
+                    "id": aal.id,
+                    "action_type": aal.action_type,
+                    "target_ref": aal.target_ref,
+                    "summary": aal.summary,
+                    "old_value": aal.old_value,
+                    "new_value": aal.new_value,
+                    "reason": aal.reason,
+                    "admin_ip": aal.admin_ip,
+                    "created_at": _dt_to_iso(aal.created_at),
+                }
+                for aal in admin_audits
+            ],
         },
     }
 
+
+@admin_router.get("/backup", response_class=HTMLResponse)
+async def admin_backup_page(request: Request):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+
+    get_csrf_token(request)
+    async with async_session_factory() as session:
+        pending_count = await session.scalar(
+            select(func.count(Transaction.id)).where(Transaction.status == "pending")
+        )
+        counts = {
+            "users": int(await session.scalar(select(func.count(User.id))) or 0),
+            "transactions": int(await session.scalar(select(func.count(Transaction.id))) or 0),
+            "promos": int(await session.scalar(select(func.count(PromoCode.id))) or 0),
+            "rounds": int(await session.scalar(select(func.count(GameRound.id))) or 0),
+            "audit_logs": int(await session.scalar(select(func.count(SettingAuditLog.id))) or 0),
+        }
+
+    db_size_kb = round(DEFAULT_DB_PATH.stat().st_size / 1024.0, 1) if DEFAULT_DB_PATH.exists() else 0.0
+    storage_info = {
+        "data_dir": str(DATA_DIR),
+        "db_path": str(DEFAULT_DB_PATH),
+        "db_size_kb": db_size_kb,
+        "is_persistent_mount": str(DATA_DIR).startswith("/var/data"),
+    }
+
+    bdir = _backups_dir()
+    history_files = []
+    for p in sorted(bdir.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True)[:20]:
+        st = p.stat()
+        history_files.append(
+            {
+                "name": p.name,
+                "size_kb": round(st.st_size / 1024.0, 1),
+                "modified_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            }
+        )
+
+    return templates.TemplateResponse(
+        request,
+        "admin_backup.html",
+        {
+            "active_tab": "backup",
+            "pending_count": int(pending_count or 0),
+            "counts": counts,
+            "storage_info": storage_info,
+            "history_files": history_files,
+            "flash": request.session.pop("flash", None),
+        },
+    )
+
+
+@admin_router.get("/backup/export")
+async def admin_backup_export(request: Request):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+
+    payload = await _build_backup_payload()
+    content_str = json.dumps(payload, ensure_ascii=False, indent=2)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     filename = f"jebena_bingo_backup_{ts}.json"
+    (_backups_dir() / filename).write_text(content_str, encoding="utf-8")
     return Response(
-        content=json.dumps(payload, ensure_ascii=False, indent=2),
+        content=content_str,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@admin_router.get("/backup/history/{filename}")
+async def admin_backup_history_download(request: Request, filename: str):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    if "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".json"):
+        raise HTTPException(status_code=400, detail="Invalid backup filename")
+    target = _backups_dir() / filename
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="Backup file not found")
+    return Response(
+        content=target.read_bytes(),
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1022,6 +1627,7 @@ def _validate_backup_payload(data: Any) -> Dict[str, list]:
 async def admin_backup_import(
     request: Request,
     backup_file: UploadFile = File(...),
+    confirm_password: str = Form(""),
     csrf_token: Optional[str] = Form(default=None),
 ):
     is_ajax = "application/json" in request.headers.get("Accept", "")
@@ -1034,6 +1640,13 @@ async def admin_backup_import(
         if is_ajax:
             return JSONResponse({"ok": False, "detail": "Invalid CSRF token"}, status_code=403)
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    if not hmac.compare_digest(confirm_password or "", settings.ADMIN_PASSWORD):
+        msg = "Admin password confirmation is required to restore a backup."
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": msg}, status_code=403)
+        request.session["flash"] = msg
+        return RedirectResponse(url="/admin/backup", status_code=303)
 
     try:
         raw_bytes = await backup_file.read()
@@ -1048,6 +1661,16 @@ async def admin_backup_import(
         request.session["flash"] = err_msg
         return RedirectResponse(url="/admin/backup", status_code=303)
 
+    # Automatic pre-restore safety snapshot
+    try:
+        pre_payload = await _build_backup_payload()
+        pre_ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        (_backups_dir() / f"pre_restore_{pre_ts}.json").write_text(
+            json.dumps(pre_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
     try:
         async with async_session_factory() as session:
             # Clear in reverse foreign-key order inside one atomic transaction
@@ -1059,6 +1682,7 @@ async def admin_backup_import(
             await session.execute(delete(User))
             await session.execute(delete(SystemSetting))
             await session.execute(delete(SettingAuditLog))
+            await session.execute(delete(AdminAuditLog))
 
             for s in tables.get("system_settings", []):
                 session.add(SystemSetting(key=s["key"], value=str(s["value"])))

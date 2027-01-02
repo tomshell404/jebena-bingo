@@ -1,11 +1,12 @@
 {% extends "admin_base.html" %}
-{% block title %}Backup & Restore{% endblock %}
+{% block title %}Backup &amp; Restore{% endblock %}
+{% block page_title %}Backup &amp; Restore{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
     <h1 class="text-xl font-black jb-text">Database Backup &amp; Restore</h1>
-    <p class="text-xs jb-text-muted">Persistent storage status, full JSON snapshots, and validated atomic restore</p>
+    <p class="text-xs jb-text-muted">Persistent storage status, backup history, and password-protected atomic restore</p>
   </div>
   <div class="jb-card-inset px-3 py-1.5 rounded-xl text-[11px] font-mono flex items-center gap-2">
     <span class="{{ 'jb-badge-success' if storage_info.is_persistent_mount else 'jb-badge-pending' }} px-2 py-0.5 rounded-full font-bold">
@@ -47,10 +48,10 @@
   <!-- Export Card -->
   <section class="jb-card rounded-2xl p-5 space-y-4">
     <div class="flex items-center gap-2.5 border-b pb-3" style="border-color: var(--jb-border-subtle);">
-      <span class="text-lg">⬇️</span>
+      <svg class="w-5 h-5 jb-text-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       <div>
         <h2 class="text-sm font-black jb-text-accent">Export Full Database Backup</h2>
-        <p class="text-[11px] jb-text-muted">Version 2 JSON snapshot from {{ storage_info.data_dir }}</p>
+        <p class="text-[11px] jb-text-muted">Version 2 JSON snapshot saved to {{ storage_info.data_dir }}/backups</p>
       </div>
     </div>
 
@@ -63,7 +64,8 @@
 
     <div class="pt-1">
       <a href="/admin/backup/export" class="jb-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black shadow">
-        <span>💾 Download Backup (.json)</span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Download Backup (.json)</span>
       </a>
     </div>
   </section>
@@ -71,20 +73,21 @@
   <!-- Import Card -->
   <section class="jb-card rounded-2xl p-5 space-y-4">
     <div class="flex items-center gap-2.5 border-b pb-3" style="border-color: var(--jb-border-subtle);">
-      <span class="text-lg">⬆️</span>
+      <svg class="w-5 h-5 jb-text-gold shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       <div>
         <h2 class="text-sm font-black jb-text-gold">Import &amp; Restore Backup</h2>
-        <p class="text-[11px] jb-text-muted">Pre-validated atomic restore — corrupted files are rejected safely</p>
+        <p class="text-[11px] jb-text-muted">Requires admin password, creates an automatic pre-restore backup, and validates JSON atomically</p>
       </div>
     </div>
 
     <form id="backup-import-form" method="post" action="/admin/backup/import" enctype="multipart/form-data" class="space-y-3 text-xs">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+      <input type="hidden" id="backup-confirm-pw" name="confirm_password" value="" />
       <div>
         <label for="backup-file-input" class="jb-card-inset rounded-xl p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer border border-dashed hover:opacity-90" style="border-color: var(--jb-border);">
-          <span class="text-xl">📂</span>
+          <svg class="w-6 h-6 jb-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           <span id="backup-file-label" class="font-bold jb-text">Click to choose a .json backup file</span>
-          <span class="text-[11px] jb-text-muted">Max 50 MB • Validated before any database changes</span>
+          <span class="text-[11px] jb-text-muted">Max 50 MB • Auto-snapshots current DB before restoring</span>
         </label>
         <input id="backup-file-input" type="file" name="backup_file" accept=".json,application/json" required class="hidden" />
       </div>
@@ -93,11 +96,47 @@
       <div id="backup-preview-box" class="hidden jb-card-inset rounded-xl p-3 space-y-1 text-[11px]"></div>
 
       <button id="btn-restore-backup" type="submit" disabled class="jb-btn-gold w-full py-2.5 rounded-xl text-xs font-black shadow disabled:opacity-50">
-        🔄 Validate &amp; Restore Backup
+        Validate &amp; Restore Backup
       </button>
     </form>
   </section>
 </div>
+
+<!-- Backup History -->
+<section class="jb-card rounded-2xl p-5 space-y-3 overflow-x-auto">
+  <div class="flex items-center justify-between">
+    <h2 class="text-sm font-black jb-text">Backup History ({{ storage_info.data_dir }}/backups)</h2>
+    <span class="text-[11px] jb-text-muted">Includes manual exports &amp; automatic pre-restore snapshots</span>
+  </div>
+  {% if history_files %}
+    <table class="jb-table w-full text-left text-xs">
+      <thead>
+        <tr>
+          <th class="py-2 pr-3">Filename</th>
+          <th class="pr-3">Size</th>
+          <th class="pr-3">Created</th>
+          <th>Download</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for hf in history_files %}
+          <tr>
+            <td class="py-2 pr-3 font-mono font-bold jb-text">{{ hf.name }}</td>
+            <td class="pr-3 font-mono jb-text-secondary tabular-nums">{{ hf.size_kb }} KB</td>
+            <td class="pr-3 font-mono jb-text-muted">{{ hf.modified_at }}</td>
+            <td>
+              <a href="/admin/backup/history/{{ hf.name }}" class="jb-btn-secondary px-3 py-1 rounded-lg font-bold inline-flex items-center gap-1">
+                Download
+              </a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="text-xs jb-text-muted py-6 text-center">No backup snapshots stored yet. Click Download Backup to create one.</p>
+  {% endif %}
+</section>
 
 <script>
   (function () {
@@ -107,6 +146,7 @@
     const submitBtn = document.getElementById("btn-restore-backup");
     const form = document.getElementById("backup-import-form");
     const banner = document.getElementById("backup-status-banner");
+    const pwHidden = document.getElementById("backup-confirm-pw");
     let fileValid = false;
 
     if (fileInput) {
@@ -130,51 +170,54 @@
           fileValid = true;
           submitBtn.disabled = false;
           previewBox.innerHTML =
-            `<div class="font-bold jb-text-accent">✓ Valid Backup Snapshot (v${parsed.version || 1})</div>` +
+            `<div class="font-bold jb-text-accent">Valid Backup Snapshot (v${parsed.version || 1})</div>` +
             `<div class="jb-text-muted">Exported: ${parsed.exported_at || "Unknown"}</div>` +
             `<div class="jb-text-secondary">Users: <b>${t.users.length}</b> • Transactions: <b>${(t.transactions || []).length}</b> • Promos: <b>${(t.promo_codes || []).length}</b> • Rounds: <b>${(t.game_rounds || []).length}</b></div>`;
           previewBox.classList.remove("hidden");
         } catch (err) {
-          previewBox.innerHTML = `<div class="font-bold jb-text-danger">✕ Invalid backup file: ${err.message}</div>`;
+          previewBox.innerHTML = `<div class="font-bold jb-text-danger">Invalid backup file: ${err.message}</div>`;
           previewBox.classList.remove("hidden");
         }
       });
     }
 
     if (form) {
-      form.addEventListener("submit", async (e) => {
+      form.addEventListener("submit", (e) => {
         e.preventDefault();
         if (!fileValid) return;
-        if (!confirm("Restore database from this backup file? Current records will be replaced.")) return;
-        const orig = submitBtn.textContent;
-        submitBtn.disabled = true;
-        submitBtn.textContent = "⏳ Restoring backup...";
-        banner.classList.add("hidden");
-        try {
-          const res = await fetch("/admin/backup/import", {
-            method: "POST",
-            headers: { "Accept": "application/json" },
-            body: new FormData(form),
-          });
-          const data = await res.json();
-          if (!res.ok || !data.ok) {
-            banner.textContent = "❌ " + (data.detail || "Restore failed.");
-            banner.className = "jb-alert-error text-xs font-bold px-4 py-2.5 rounded-xl";
-            banner.classList.remove("hidden");
-            return;
-          }
-          banner.textContent = "✅ " + data.message;
-          banner.className = "jb-alert-success text-xs font-bold px-4 py-2.5 rounded-xl";
-          banner.classList.remove("hidden");
-          setTimeout(() => window.location.reload(), 1200);
-        } catch (_err) {
-          banner.textContent = "❌ Network error while restoring backup.";
-          banner.className = "jb-alert-error text-xs font-bold px-4 py-2.5 rounded-xl";
-          banner.classList.remove("hidden");
-        } finally {
-          submitBtn.disabled = false;
-          submitBtn.textContent = orig;
-        }
+        window.jbConfirm({
+          title: "Restore Database Backup",
+          message: "An automatic pre-restore backup will be saved first, then current records will be replaced.",
+          confirmText: "Restore Backup",
+          variant: "gold",
+          requirePassword: true,
+          onConfirm: async ({ password }) => {
+            pwHidden.value = password;
+            const orig = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Restoring backup...";
+            banner.classList.add("hidden");
+            try {
+              const res = await fetch("/admin/backup/import", {
+                method: "POST",
+                headers: { "Accept": "application/json" },
+                body: new FormData(form),
+              });
+              const data = await res.json();
+              if (!res.ok || !data.ok) {
+                throw new Error(data.detail || "Restore failed.");
+              }
+              banner.textContent = data.message;
+              banner.className = "jb-alert-success text-xs font-bold px-4 py-2.5 rounded-xl";
+              banner.classList.remove("hidden");
+              window.jbToast(data.message, "success");
+              setTimeout(() => window.location.reload(), 1200);
+            } finally {
+              submitBtn.disabled = false;
+              submitBtn.textContent = orig;
+            }
+          },
+        });
       });
     }
   })();

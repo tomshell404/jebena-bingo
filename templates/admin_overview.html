@@ -1,39 +1,117 @@
 {% extends "admin_base.html" %}
 {% block title %}Overview{% endblock %}
+{% block page_title %}Dashboard Overview{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between gap-2">
+<div class="flex flex-wrap items-center justify-between gap-3">
   <div>
-    <h1 class="text-xl font-black jb-text">Dashboard Overview</h1>
-    <p class="text-xs jb-text-muted">Real-time platform metrics and active Bingo rooms</p>
+    <h1 class="text-xl font-black jb-text">Platform Overview</h1>
+    <p class="text-xs jb-text-muted">Live metrics, 7/30-day financial trends, active Bingo rooms, and recent activity</p>
   </div>
-  <a href="/admin/logout" class="jb-btn-danger-soft md:hidden px-3 py-1.5 rounded-lg text-xs">Logout</a>
+  <div class="flex items-center gap-2 text-xs">
+    <a href="/admin/transactions?status=pending" class="jb-btn-secondary px-3 py-2 rounded-xl font-bold inline-flex items-center gap-1.5">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>Pending Queue ({{ pending_count }})</span>
+    </a>
+  </div>
 </div>
 
-<!-- KPIs -->
-<section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+<!-- 7 Real-Data KPI Cards -->
+<section class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
   <div class="jb-card rounded-2xl p-4">
-    <div class="text-xs jb-text-muted font-semibold">Total Users</div>
-    <div class="text-2xl font-black jb-text mt-1 tabular-nums">{{ user_count }}</div>
-  </div>
-  <div class="jb-card-gold rounded-2xl p-4">
-    <div class="text-xs jb-text-gold font-semibold">Pending Requests</div>
-    <div class="text-2xl font-black jb-text-gold mt-1 tabular-nums">{{ pending_count }}</div>
-    <a href="/admin/transactions" class="text-[11px] jb-text-info hover:underline mt-1 inline-block font-semibold">Review queue →</a>
-  </div>
-  <div class="jb-card-accent rounded-2xl p-4">
-    <div class="text-xs jb-text-muted font-semibold">Total Main Balances</div>
-    <div class="text-2xl font-black jb-text-accent mt-1 tabular-nums">{{ "%.2f"|format(total_main) }} <span class="text-xs font-bold">ETB</span></div>
-  </div>
-  <div class="jb-card-gold rounded-2xl p-4">
-    <div class="text-xs jb-text-muted font-semibold">Total Winning (Withdrawable)</div>
-    <div class="text-2xl font-black jb-text-gold mt-1 tabular-nums">{{ "%.2f"|format(total_withdrawable) }} <span class="text-xs font-bold">ETB</span></div>
+    <div class="text-[11px] jb-text-muted font-bold">Total Users</div>
+    <div class="text-xl font-black jb-text mt-1 tabular-nums">{{ user_count }}</div>
   </div>
   <div class="jb-card-info rounded-2xl p-4">
-    <div class="text-xs jb-text-muted font-semibold">Total Bonus Balances</div>
-    <div class="text-2xl font-black jb-text-info mt-1 tabular-nums">{{ "%.2f"|format(total_bonus) }} <span class="text-xs font-bold">ETB</span></div>
+    <div class="text-[11px] jb-text-muted font-bold">Active Today</div>
+    <div class="text-xl font-black jb-text-info mt-1 tabular-nums">{{ active_today }}</div>
+  </div>
+  <div class="jb-card-accent rounded-2xl p-4">
+    <div class="text-[11px] jb-text-muted font-bold">Total Deposits</div>
+    <div class="text-xl font-black jb-text-accent mt-1 tabular-nums">{{ "%.2f"|format(total_deposits) }} <span class="text-[10px]">ETB</span></div>
+  </div>
+  <div class="jb-card rounded-2xl p-4">
+    <div class="text-[11px] jb-text-muted font-bold">Total Withdrawals</div>
+    <div class="text-xl font-black jb-text-danger mt-1 tabular-nums">{{ "%.2f"|format(total_withdrawals) }} <span class="text-[10px]">ETB</span></div>
+  </div>
+  <div class="jb-card-gold rounded-2xl p-4">
+    <div class="text-[11px] jb-text-gold font-bold">Pending Requests</div>
+    <div class="text-xl font-black jb-text-gold mt-1 tabular-nums">{{ pending_count }}</div>
+  </div>
+  <div class="jb-card-accent rounded-2xl p-4">
+    <div class="text-[11px] jb-text-muted font-bold">Commission Earned</div>
+    <div class="text-xl font-black jb-text-accent mt-1 tabular-nums">{{ "%.2f"|format(commission_earned) }} <span class="text-[10px]">ETB</span></div>
+  </div>
+  <div class="jb-card-info rounded-2xl p-4">
+    <div class="text-[11px] jb-text-muted font-bold">Bonus Given</div>
+    <div class="text-xl font-black jb-text-info mt-1 tabular-nums">{{ "%.2f"|format(bonus_given) }} <span class="text-[10px]">ETB</span></div>
   </div>
 </section>
+
+<!-- Wallet Totals Strip -->
+<section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+  <div class="jb-card-inset rounded-2xl px-4 py-3 flex items-center justify-between">
+    <span class="text-xs jb-text-muted font-bold">User Main Balances</span>
+    <span class="text-sm font-black jb-text-accent tabular-nums">{{ "%.2f"|format(total_main) }} ETB</span>
+  </div>
+  <div class="jb-card-inset rounded-2xl px-4 py-3 flex items-center justify-between">
+    <span class="text-xs jb-text-muted font-bold">User Winning (Withdrawable)</span>
+    <span class="text-sm font-black jb-text-gold tabular-nums">{{ "%.2f"|format(total_withdrawable) }} ETB</span>
+  </div>
+  <div class="jb-card-inset rounded-2xl px-4 py-3 flex items-center justify-between">
+    <span class="text-xs jb-text-muted font-bold">User Bonus Balances</span>
+    <span class="text-sm font-black jb-text-info tabular-nums">{{ "%.2f"|format(total_bonus) }} ETB</span>
+  </div>
+</section>
+
+<!-- 7 / 30 Day Chart + Recent Activity -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+  <section class="xl:col-span-7 jb-card rounded-2xl p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-black jb-text">Financial Activity</h2>
+        <p class="text-[11px] jb-text-muted">Approved deposits, withdrawals &amp; house commission (real database totals)</p>
+      </div>
+      <div class="jb-segmented inline-flex rounded-xl p-0.5 text-[11px] font-bold">
+        <button type="button" data-range="7" data-active="true" class="ov-range-btn jb-segmented-btn px-3 py-1 rounded-lg">7 Days</button>
+        <button type="button" data-range="30" data-active="false" class="ov-range-btn jb-segmented-btn px-3 py-1 rounded-lg">30 Days</button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4 text-[11px] font-bold">
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span><span class="jb-text-secondary">Deposits</span></span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span><span class="jb-text-secondary">Withdrawals</span></span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span><span class="jb-text-secondary">Commission</span></span>
+    </div>
+
+    <div id="ov-chart-wrap" class="w-full h-56 flex items-end gap-1 pt-4 overflow-x-auto"></div>
+  </section>
+
+  <!-- Recent Activity -->
+  <section class="xl:col-span-5 jb-card rounded-2xl p-5 space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-black jb-text">Recent Activity</h2>
+      <a href="/admin/transactions?status=all" class="text-[11px] jb-text-info font-bold hover:underline">View all</a>
+    </div>
+    {% if recent_activity %}
+      <div class="divide-y max-h-64 overflow-y-auto" style="border-color: var(--jb-border-subtle);">
+        {% for tx, u in recent_activity %}
+          <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold jb-text truncate">{{ u.full_name }} <span class="text-[10px] jb-text-muted uppercase">{{ tx.type }}</span></div>
+              <div class="text-[10px] jb-text-muted font-mono">{{ tx.created_at.strftime('%Y-%m-%d %H:%M') if tx.created_at else '' }} • {{ tx.status }}</div>
+            </div>
+            <div class="font-black tabular-nums shrink-0 {{ 'jb-text-danger' if tx.type == 'withdrawal' else 'jb-text-accent' }}">
+              {{ "%.2f"|format(tx.amount) }} ETB
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="text-xs jb-text-muted py-10 text-center">No recent transactions yet.</div>
+    {% endif %}
+  </section>
+</div>
 
 <!-- Live Bingo Rooms -->
 <section class="jb-card rounded-2xl p-5">
@@ -47,14 +125,50 @@
             {{ r.status }}
           </span>
         </div>
-        <div class="text-xs jb-text-muted space-y-1 tabular-nums">
-          <div>Round: <b class="jb-text">#{{ r.round_id }}</b></div>
-          <div>Players: <b class="jb-text">{{ r.players }}</b> | Cards: <b class="jb-text">{{ r.cards }}</b></div>
-          <div>Prize Pool: <b class="jb-text-accent">{{ "%.2f"|format(r.pool) }} ETB</b></div>
-          <div>Balls Drawn: <b class="jb-text">{{ r.drawn_count }}/75</b></div>
+        <div class="text-xs jb-text-secondary space-y-0.5">
+          <div>Round <span class="font-mono jb-text">#{{ r.round_id }}</span> • Drawn: <b class="jb-text tabular-nums">{{ r.drawn_count }}/75</b></div>
+          <div>Players: <b class="jb-text tabular-nums">{{ r.players }}</b> • Cards: <b class="jb-text tabular-nums">{{ r.cards }}</b></div>
+          <div>Pool: <b class="jb-text-accent tabular-nums">{{ r.pool }} ETB</b></div>
         </div>
       </div>
     {% endfor %}
   </div>
 </section>
+
+<script>
+  (function () {
+    const data7 = {{ chart_7d | tojson }};
+    const data30 = {{ chart_30d | tojson }};
+    const wrap = document.getElementById("ov-chart-wrap");
+    const btns = document.querySelectorAll(".ov-range-btn");
+
+    function renderChart(series) {
+      if (!wrap) return;
+      const maxVal = Math.max(10, ...series.map((d) => Math.max(d.deposits, d.withdrawals, d.commission)));
+      wrap.innerHTML = series
+        .map((d) => {
+          const hDep = Math.max(2, Math.round((d.deposits / maxVal) * 165));
+          const hWd = Math.max(2, Math.round((d.withdrawals / maxVal) * 165));
+          const hCom = Math.max(2, Math.round((d.commission / maxVal) * 165));
+          return `<div class="flex-1 min-w-[20px] flex flex-col items-center gap-1 group" title="${d.date}: Dep ${d.deposits} | Wd ${d.withdrawals} | Comm ${d.commission}">
+            <div class="w-full flex items-end justify-center gap-0.5 h-[170px]">
+              <div class="w-2 rounded-t bg-emerald-500/85" style="height:${hDep}px"></div>
+              <div class="w-2 rounded-t bg-rose-500/85" style="height:${hWd}px"></div>
+              <div class="w-2 rounded-t bg-amber-400/85" style="height:${hCom}px"></div>
+            </div>
+            <div class="text-[9px] jb-text-muted font-mono">${d.label}</div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    btns.forEach((b) => {
+      b.addEventListener("click", () => {
+        btns.forEach((x) => x.setAttribute("data-active", String(x === b)));
+        renderChart(b.dataset.range === "30" ? data30 : data7);
+      });
+    });
+    renderChart(data7);
+  })();
+</script>
 {% endblock %}

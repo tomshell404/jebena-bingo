@@ -112,13 +112,13 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_dash = client.get("/admin")
         assert r_dash.status_code == 200
-        assert "Dashboard Overview" in r_dash.text
+        assert "Platform Overview" in r_dash.text
 
         r_tx = client.get("/admin/transactions")
         assert r_tx.status_code == 200
         assert "Deposits" in r_tx.text
 
-        r_users = client.get("/admin/users?q=888001")
+        r_users = client.get("/admin/users?status=all&q=888001")
         assert r_users.status_code == 200
         assert "Users Management" in r_users.text
         assert "888001" in r_users.text
@@ -209,20 +209,37 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         # Corrupted backup file must be rejected cleanly (400) without wiping DB
         r_bad_import = client.post(
             "/admin/backup/import",
-            data={"csrf_token": settings_csrf},
+            data={"csrf_token": settings_csrf, "confirm_password": settings.ADMIN_PASSWORD},
             files={"backup_file": ("bad.json", b'{"tables": {"users": "not-a-list"}}', "application/json")},
             headers={"Accept": "application/json"},
         )
         assert r_bad_import.status_code == 400
         assert r_bad_import.json()["ok"] is False
 
-        r_import = client.post(
+        # Backup import without password confirmation must be rejected (403)
+        r_nopw_import = client.post(
             "/admin/backup/import",
             data={"csrf_token": settings_csrf},
+            files={"backup_file": ("backup.json", r_export.content, "application/json")},
+            headers={"Accept": "application/json"},
+        )
+        assert r_nopw_import.status_code == 403
+
+        r_import = client.post(
+            "/admin/backup/import",
+            data={"csrf_token": settings_csrf, "confirm_password": settings.ADMIN_PASSWORD},
             files={"backup_file": ("backup.json", r_export.content, "application/json")},
             follow_redirects=False,
         )
         assert r_import.status_code == 303
+
+        # Rejecting a transaction without a reason must fail (400)
+        r_rej_noreason = client.post(
+            "/admin/tx/999999/decide",
+            data={"csrf_token": settings_csrf, "decision": "reject", "reason": ""},
+            headers={"Accept": "application/json"},
+        )
+        assert r_rej_noreason.status_code == 400
 
         # Browser register & login flow
         unique_phone = f"09{secrets.randbelow(89999999) + 10000000}"

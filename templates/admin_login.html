@@ -12,7 +12,7 @@
       }
     } catch (_) {}
   </script>
-  <title>ጀበና ቢንጎ | Jebena Bingo — Admin Login</title>
+  <title>Admin Login — Jebena Bingo</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,14 +22,14 @@
 <body class="min-h-screen flex items-center justify-center p-4">
   <form method="post" action="/admin/login" class="jb-modal-panel relative rounded-3xl p-7 w-full max-w-sm space-y-5">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
-    <button type="button" data-theme-toggle class="jb-btn-secondary absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-xs" aria-label="Toggle color theme">
-      <span class="jb-icon-sun" aria-hidden="true">☀️</span>
-      <span class="jb-icon-moon" aria-hidden="true">🌙</span>
+    <button type="button" data-theme-toggle class="jb-btn-secondary absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center" aria-label="Toggle color theme">
+      <svg class="w-4 h-4 jb-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <svg class="w-4 h-4 jb-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
     </button>
 
     <div>
       <h1 class="text-2xl font-black jb-brand-title">ጀበና ቢንጎ</h1>
-      <p class="text-xs jb-text-muted font-semibold tracking-wider uppercase mt-0.5">Jebena Bingo • Admin Panel</p>
+      <p class="text-[11px] jb-text-muted font-bold tracking-wider uppercase mt-0.5">Jebena Bingo • Admin Console</p>
     </div>
 
     {% if error %}
@@ -41,7 +41,7 @@
       <input type="password" name="password" required placeholder="Enter admin password" class="jb-input w-full px-3.5 py-2.5 rounded-xl text-sm" />
     </div>
 
-    <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl text-sm shadow">Sign In</button>
+    <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl text-sm font-black shadow">Sign In</button>
   </form>
 
   <script src="/static/theme.js?v=15"></script>

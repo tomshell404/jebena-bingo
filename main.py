@@ -33,6 +33,7 @@ from transactions_service import (
     get_setting_bool,
     get_setting_float,
     get_setting_str,
+    redeem_promo_atomic,
 )
 
 # Enforce UTF-8 on Windows consoles for Amharic script (ግዕዝ)
@@ -569,39 +570,16 @@ async def api_promo_redeem(
     user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
     if user is None:
         raise HTTPException(status_code=401, detail="Unauthorized")
-    code_text = payload.code.strip().upper()
 
     async with async_session_factory() as session:
-        promo = await session.scalar(
-            select(PromoCode).where(PromoCode.code == code_text, PromoCode.is_active == True)  # noqa: E712
-        )
-        if promo is None or promo.current_uses >= promo.max_uses:
-            raise HTTPException(status_code=400, detail="Invalid or expired promo code.")
-        already = await session.scalar(
-            select(PromoRedemption).where(
-                PromoRedemption.user_id == user.id,
-                PromoRedemption.promo_id == promo.id,
-            )
-        )
-        if already is not None:
-            raise HTTPException(status_code=400, detail="Promo code already redeemed.")
-
         db_user = await session.scalar(select(User).where(User.id == user.id))
-        promo.current_uses += 1
-        db_user.bonus_balance = round(db_user.bonus_balance + promo.amount, 2)
-        session.add(PromoRedemption(user_id=db_user.id, promo_id=promo.id))
-        session.add(
-            Transaction(
-                user_id=db_user.id,
-                type="promo",
-                amount=promo.amount,
-                balance_type="bonus",
-                status="completed",
-                reference_id=promo.code,
-            )
-        )
+        if db_user is None or db_user.is_deleted:
+            raise HTTPException(status_code=403, detail="Account unavailable.")
+        ok, msg, amount = await redeem_promo_atomic(session, db_user, payload.code)
+        if not ok:
+            raise HTTPException(status_code=400, detail=msg)
         await session.commit()
-        return {"ok": True, "amount": promo.amount, "bonus_balance": db_user.bonus_balance}
+        return {"ok": True, "amount": amount, "bonus_balance": db_user.bonus_balance}
 
 
 class BroadcastOptOutPayload(BaseModel):

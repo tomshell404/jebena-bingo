@@ -12,7 +12,7 @@
       }
     } catch (_) {}
   </script>
-  <title>{% block title %}Admin{% endblock %} — ጀበና ቢንጎ | Jebena Bingo</title>
+  <title>{% block title %}Admin{% endblock %} — Jebena Bingo</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,103 +20,150 @@
   <link rel="stylesheet" href="/static/theme.css?v=15" />
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
-  <!-- Mobile Top Header (prevents cut-off logo & toggles drawer) -->
-  <header class="md:hidden jb-sidebar px-4 py-3 border-b flex items-center justify-between gap-2 sticky top-0 z-30">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <button type="button" id="btn-mobile-nav" aria-label="Open menu" aria-expanded="false"
-        class="jb-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0">
-        ☰
-      </button>
-      <div class="min-w-0">
-        <div class="text-sm font-black jb-brand-title truncate">ጀበና ቢንጎ</div>
-        <div class="text-[9px] tracking-[0.18em] jb-text-muted font-bold">ADMIN PANEL</div>
-      </div>
-    </div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      <button type="button" data-theme-toggle class="jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center text-xs" aria-label="Toggle color theme">
-        <span class="jb-icon-sun" aria-hidden="true">☀️</span>
-        <span class="jb-icon-moon" aria-hidden="true">🌙</span>
-      </button>
-      <a href="/app" target="_blank" class="jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
-        Mini App ↗
-      </a>
-    </div>
-  </header>
-
   <!-- Mobile Backdrop -->
   <div id="admin-nav-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"></div>
 
   <!-- Collapsible Sidebar -->
   <aside id="admin-sidebar"
-    class="jb-sidebar fixed md:static inset-y-0 left-0 z-50 w-64 border-r flex flex-col justify-between shrink-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
-    <div>
-      <div class="p-4 flex items-center justify-between gap-2" style="border-bottom: 1px solid var(--jb-border-subtle);">
-        <div class="min-w-0">
-          <div class="text-base font-black jb-brand-title truncate">ጀበና ቢንጎ</div>
-          <div class="text-[10px] tracking-[0.2em] jb-text-muted font-bold">ADMIN PANEL</div>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <a href="/app" target="_blank" class="hidden md:inline-flex jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
-            Mini App ↗
-          </a>
-          <button type="button" id="btn-close-nav" aria-label="Close menu" class="md:hidden jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black">
-            ✕
-          </button>
-        </div>
+    class="jb-sidebar fixed md:sticky top-0 inset-y-0 left-0 z-50 h-screen w-64 border-r flex flex-col justify-between shrink-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
+    <div class="flex flex-col min-h-0 flex-1">
+      <div class="h-14 px-4 flex items-center justify-between gap-2 shrink-0" style="border-bottom: 1px solid var(--jb-border-subtle);">
+        <a href="/admin" class="min-w-0 flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 jb-text-accent">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 9h.01M15 9h.01M9 15h6"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-black jb-brand-title truncate leading-tight">ጀበና ቢንጎ</div>
+            <div class="text-[9px] tracking-[0.2em] jb-text-muted font-bold">ADMIN CONSOLE</div>
+          </div>
+        </a>
+        <button type="button" id="btn-close-nav" aria-label="Close menu" class="md:hidden jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
-      <nav class="p-3 flex flex-col gap-1 text-xs font-bold">
+      <nav class="p-3 flex flex-col gap-1 text-xs font-bold overflow-y-auto">
         <a href="/admin" data-active="{{ 'true' if active_tab == 'overview' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
-          <span>📊</span><span>Overview</span>
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Overview</span>
         </a>
         <a href="/admin/transactions" data-active="{{ 'true' if active_tab == 'transactions' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 whitespace-nowrap">
-          <span class="flex items-center gap-2.5"><span>💳</span><span>Deposits & Withdraws</span></span>
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+            <span>Deposits &amp; Withdraws</span>
+          </span>
           {% if pending_count and pending_count > 0 %}
             <span class="jb-badge-pending px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums">{{ pending_count }}</span>
           {% endif %}
         </a>
         <a href="/admin/users" data-active="{{ 'true' if active_tab == 'users' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
-          <span>👥</span><span>Users</span>
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Users</span>
         </a>
         <a href="/admin/promos" data-active="{{ 'true' if active_tab == 'promos' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
-          <span>🎟️</span><span>Promo Codes</span>
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg>
+          <span>Promo Codes</span>
         </a>
         <a href="/admin/settings" data-active="{{ 'true' if active_tab == 'settings' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
-          <span>⚙️</span><span>Settings & Broadcast</span>
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Settings &amp; Broadcast</span>
         </a>
         <a href="/admin/backup" data-active="{{ 'true' if active_tab == 'backup' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
-          <span>💾</span><span>Backup & Restore</span>
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          <span>Backup &amp; Restore</span>
         </a>
       </nav>
     </div>
 
-    <div class="p-4 space-y-3" style="border-top: 1px solid var(--jb-border-subtle);">
+    <div class="p-4 space-y-3 shrink-0" style="border-top: 1px solid var(--jb-border-subtle);">
       <div>
-        <div class="text-[10px] uppercase tracking-wider jb-text-muted font-bold mb-1.5">Appearance</div>
+        <div class="text-[10px] uppercase tracking-wider jb-text-muted font-bold mb-1.5">Theme</div>
         <div class="jb-segmented grid grid-cols-3 rounded-xl p-0.5 text-[10px] font-bold" role="group" aria-label="Color theme">
           <button type="button" data-theme-choice="system" data-active="true" class="jb-segmented-btn py-1.5 rounded-lg">Auto</button>
-          <button type="button" data-theme-choice="light" data-active="false" class="jb-segmented-btn py-1.5 rounded-lg">☀️ Light</button>
-          <button type="button" data-theme-choice="dark" data-active="false" class="jb-segmented-btn py-1.5 rounded-lg">🌙 Dark</button>
+          <button type="button" data-theme-choice="light" data-active="false" class="jb-segmented-btn py-1.5 rounded-lg">Light</button>
+          <button type="button" data-theme-choice="dark" data-active="false" class="jb-segmented-btn py-1.5 rounded-lg">Dark</button>
         </div>
       </div>
-      <a href="/admin/logout" class="jb-btn-danger-soft block text-center py-2 rounded-xl text-xs">
-        Logout
+      <a href="/admin/logout" class="jb-btn-danger-soft flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        <span>Logout</span>
       </a>
     </div>
   </aside>
 
-  <!-- Main Content (Full Width) -->
-  <main class="flex-1 min-w-0 p-4 md:p-6 lg:p-8 overflow-y-auto">
-    <div class="w-full max-w-7xl mx-auto space-y-6">
-      {% if flash %}
-        <div class="jb-alert-success text-sm px-4 py-2.5 rounded-xl font-semibold">
-          {{ flash }}
-        </div>
-      {% endif %}
+  <!-- Main Workspace -->
+  <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+    <!-- Sticky Top Header Bar -->
+    <header class="jb-sidebar sticky top-0 z-30 h-14 px-4 md:px-6 border-b flex items-center justify-between gap-3 backdrop-blur-md">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button type="button" id="btn-mobile-nav" aria-label="Open navigation" aria-expanded="false"
+          class="md:hidden jb-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <div class="text-sm font-black jb-text truncate">{% block page_title %}Admin Console{% endblock %}</div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        {% if pending_count and pending_count > 0 %}
+          <a href="/admin/transactions?status=pending" class="jb-badge-pending px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span>{{ pending_count }} Pending</span>
+          </a>
+        {% endif %}
+        <button type="button" data-theme-toggle class="jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center md:hidden" aria-label="Toggle theme">
+          <svg class="w-4 h-4 jb-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="w-4 h-4 jb-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <a href="/app" target="_blank" class="jb-btn-secondary px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5">
+          <span>Mini App</span>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </a>
+      </div>
+    </header>
 
-      {% block content %}{% endblock %}
+    <!-- Full-Width Main Content -->
+    <main class="flex-1 p-4 md:p-6 lg:p-8">
+      <div class="w-full space-y-6">
+        {% if flash %}
+          <div class="jb-alert-success text-xs px-4 py-3 rounded-xl font-bold flex items-center justify-between gap-3">
+            <span>{{ flash }}</span>
+          </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <!-- Global Toast Container -->
+  <div id="jb-toast-container" class="fixed bottom-4 right-4 z-[80] space-y-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Global Confirmation Modal -->
+  <div id="jb-confirm-modal" class="hidden fixed inset-0 z-[70] jb-modal-backdrop flex items-center justify-center p-4">
+    <div class="jb-modal-panel w-full max-w-md rounded-2xl p-5 space-y-4 text-xs">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="jb-confirm-title" class="text-sm font-black jb-text">Confirm Action</h3>
+          <p id="jb-confirm-msg" class="jb-text-secondary mt-1 leading-relaxed"></p>
+        </div>
+        <button type="button" id="jb-confirm-close" class="jb-text-muted hover:opacity-80 p-1">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="jb-confirm-reason-wrap" class="hidden space-y-1">
+        <label class="font-bold jb-text-secondary">Reason (Required)</label>
+        <input id="jb-confirm-reason" type="text" placeholder="Enter reason..." class="jb-input w-full px-3 py-2 rounded-xl" />
+      </div>
+      <div id="jb-confirm-pw-wrap" class="hidden space-y-1">
+        <label class="font-bold jb-text-secondary">Admin Password (Required)</label>
+        <input id="jb-confirm-pw" type="password" placeholder="Enter admin password" class="jb-input w-full px-3 py-2 rounded-xl" />
+      </div>
+      <div id="jb-confirm-error" class="hidden jb-alert-error px-3 py-2 rounded-xl font-bold"></div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" id="jb-confirm-cancel" class="jb-btn-secondary px-4 py-2 rounded-xl font-bold">Cancel</button>
+        <button type="button" id="jb-confirm-ok" class="jb-btn-primary px-4 py-2 rounded-xl font-black">Confirm</button>
+      </div>
     </div>
-  </main>
+  </div>
 
   <script src="/static/theme.js?v=15"></script>
   <script>
@@ -134,6 +181,100 @@
       if (openBtn) openBtn.addEventListener("click", () => setOpen(true));
       if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false));
       if (backdrop) backdrop.addEventListener("click", () => setOpen(false));
+
+      // Global Toast
+      window.jbToast = function (message, type) {
+        const box = document.getElementById("jb-toast-container");
+        if (!box) return;
+        const item = document.createElement("div");
+        const cls = type === "error" ? "jb-alert-error" : (type === "warning" ? "jb-alert-warning" : "jb-alert-success");
+        item.className = `${cls} px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg pointer-events-auto transition`;
+        item.textContent = message;
+        box.appendChild(item);
+        setTimeout(() => { item.remove(); }, 3500);
+      };
+
+      // Formula-injection-safe CSV export
+      window.jbExportCsv = function (filename, headers, rows) {
+        function safeCell(val) {
+          let s = String(val === null || val === undefined ? "" : val);
+          if (/^[=+\-@\t\r]/.test(s)) {
+            s = "'" + s;
+          }
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+        const lines = [headers.map(safeCell).join(",")];
+        rows.forEach((r) => lines.push(r.map(safeCell).join(",")));
+        const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      };
+
+      // Global Confirmation Dialog
+      window.jbConfirm = function (opts) {
+        const modal = document.getElementById("jb-confirm-modal");
+        const titleEl = document.getElementById("jb-confirm-title");
+        const msgEl = document.getElementById("jb-confirm-msg");
+        const rWrap = document.getElementById("jb-confirm-reason-wrap");
+        const rInput = document.getElementById("jb-confirm-reason");
+        const pwWrap = document.getElementById("jb-confirm-pw-wrap");
+        const pwInput = document.getElementById("jb-confirm-pw");
+        const errEl = document.getElementById("jb-confirm-error");
+        const okBtn = document.getElementById("jb-confirm-ok");
+        const cancelBtn = document.getElementById("jb-confirm-cancel");
+        const closeBtnM = document.getElementById("jb-confirm-close");
+
+        titleEl.textContent = opts.title || "Confirm Action";
+        msgEl.textContent = opts.message || "";
+        rWrap.classList.toggle("hidden", !opts.requireReason);
+        pwWrap.classList.toggle("hidden", !opts.requirePassword);
+        rInput.value = "";
+        pwInput.value = "";
+        errEl.classList.add("hidden");
+        okBtn.textContent = opts.confirmText || "Confirm";
+        okBtn.className = (opts.variant === "danger" ? "jb-btn-danger" : (opts.variant === "gold" ? "jb-btn-gold" : "jb-btn-primary")) + " px-4 py-2 rounded-xl font-black";
+        modal.classList.remove("hidden");
+
+        function cleanup() {
+          modal.classList.add("hidden");
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          closeBtnM.onclick = null;
+        }
+        cancelBtn.onclick = cleanup;
+        closeBtnM.onclick = cleanup;
+        okBtn.onclick = async () => {
+          errEl.classList.add("hidden");
+          const reason = rInput.value.trim();
+          const password = pwInput.value;
+          if (opts.requireReason && !reason) {
+            errEl.textContent = "Please enter a reason.";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          if (opts.requirePassword && !password) {
+            errEl.textContent = "Please enter admin password.";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          okBtn.disabled = true;
+          try {
+            const res = await opts.onConfirm({ reason, password });
+            if (res !== false) cleanup();
+          } catch (e) {
+            errEl.textContent = e.message || "Action failed.";
+            errEl.classList.remove("hidden");
+          } finally {
+            okBtn.disabled = false;
+          }
+        };
+      };
     })();
   </script>
 </body>

@@ -28,6 +28,7 @@ from transactions_service import (
     get_setting_float,
     get_setting_str,
     process_transaction_decision,
+    redeem_promo_atomic,
 )
 
 router = Router()
@@ -488,43 +489,20 @@ async def handle_promo_code(message: Message, state: FSMContext) -> None:
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
         lang = user.language if user else "am"
-        promo = await session.scalar(
-            select(PromoCode).where(PromoCode.code == code_text, PromoCode.is_active == True)  # noqa: E712
-        )
-        if promo is None or promo.current_uses >= promo.max_uses:
+        if user is None or user.is_deleted:
             await state.clear()
             await message.answer(t(lang, "promo_invalid"), reply_markup=main_menu_keyboard(lang))
             return
-
-        already = await session.scalar(
-            select(PromoRedemption).where(
-                PromoRedemption.user_id == user.id,
-                PromoRedemption.promo_id == promo.id,
-            )
-        )
-        if already is not None:
+        ok, _msg, promo_amt = await redeem_promo_atomic(session, user, code_text)
+        if not ok:
             await state.clear()
             await message.answer(t(lang, "promo_invalid"), reply_markup=main_menu_keyboard(lang))
             return
-
-        promo.current_uses += 1
-        user.bonus_balance = round(user.bonus_balance + promo.amount, 2)
-        session.add(PromoRedemption(user_id=user.id, promo_id=promo.id))
-        session.add(
-            Transaction(
-                user_id=user.id,
-                type="promo",
-                amount=promo.amount,
-                balance_type="bonus",
-                status="completed",
-                reference_id=promo.code,
-            )
-        )
         await session.commit()
 
     await state.clear()
     await message.answer(
-        t(lang, "promo_success", code=code_text, amount=promo.amount),
+        t(lang, "promo_success", code=code_text, amount=promo_amt),
         reply_markup=main_menu_keyboard(lang),
         parse_mode="HTML",
     )

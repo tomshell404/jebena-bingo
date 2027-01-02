@@ -8,7 +8,7 @@
  */
 
 // 1. Set a strong secret key and enter the same key in Admin -> Settings -> Receipt Relay Secret
-$RELAY_SECRET = 'CHANGE_THIS_TO_A_STRONG_SECRET';
+$RELAY_SECRET = 'habesha_admin_2025';
 
 // Allow only official TeleBirr & CBE Birr receipt hosts (SSRF protection)
 $ALLOWED_HOSTS = [

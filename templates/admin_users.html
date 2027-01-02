@@ -1,84 +1,291 @@
 {% extends "admin_base.html" %}
 {% block title %}Users Management{% endblock %}
+{% block page_title %}Users Management{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
     <h1 class="text-xl font-black jb-text">Users Management</h1>
-    <p class="text-xs jb-text-muted">Search players, adjust balances, ban/unban, or delete accounts</p>
+    <p class="text-xs jb-text-muted">Click any user to inspect profile &amp; transaction history, adjust balances, or manage access</p>
   </div>
-  <form method="get" action="/admin/users" class="flex gap-2 text-xs">
-    <input name="q" value="{{ search_q }}" placeholder="Search name, @user, phone, TG ID..." class="jb-input w-64 px-3 py-1.5 rounded-lg" />
-    <button type="submit" class="jb-btn-gold px-3 py-1.5 rounded-lg">Search</button>
-    {% if search_q %}
-      <a href="/admin/users" class="jb-btn-secondary px-3 py-1.5 rounded-lg font-bold">Clear</a>
-    {% endif %}
-  </form>
+  <button type="button" id="btn-users-export-csv" class="jb-btn-secondary px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5">
+    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span>Export CSV</span>
+  </button>
 </div>
 
-<section class="jb-card rounded-2xl p-4 overflow-x-auto">
+<!-- Search, Status & Sort -->
+<form method="get" action="/admin/users" class="jb-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5 text-xs">
+  <input name="q" value="{{ search_q }}" placeholder="Search name, @username, phone, TG ID..." class="jb-input flex-1 min-w-[200px] px-3 py-2 rounded-xl" />
+  <select name="status" class="jb-input px-3 py-2 rounded-xl font-semibold">
+    <option value="active" {{ 'selected' if status_filter == 'active' else '' }}>Active</option>
+    <option value="banned" {{ 'selected' if status_filter == 'banned' else '' }}>Banned</option>
+    <option value="deleted" {{ 'selected' if status_filter == 'deleted' else '' }}>Soft-Deleted</option>
+    <option value="all" {{ 'selected' if status_filter == 'all' else '' }}>All Users</option>
+  </select>
+  <select name="sort" class="jb-input px-3 py-2 rounded-xl font-semibold">
+    <option value="newest" {{ 'selected' if sort_key == 'newest' else '' }}>Newest First</option>
+    <option value="main_desc" {{ 'selected' if sort_key == 'main_desc' else '' }}>Highest Main</option>
+    <option value="winning_desc" {{ 'selected' if sort_key == 'winning_desc' else '' }}>Highest Winning</option>
+    <option value="bonus_desc" {{ 'selected' if sort_key == 'bonus_desc' else '' }}>Highest Bonus</option>
+  </select>
+  <button type="submit" class="jb-btn-gold px-4 py-2 rounded-xl font-bold">Filter</button>
+  {% if search_q or status_filter != 'active' %}
+    <a href="/admin/users" class="jb-btn-secondary px-3 py-2 rounded-xl font-bold">Reset</a>
+  {% endif %}
+</form>
+
+<section class="jb-card rounded-2xl p-4 overflow-x-auto max-h-[70vh] overflow-y-auto">
   {% if users %}
     <table class="jb-table w-full text-left text-xs">
-      <thead>
+      <thead class="sticky top-0 z-10 jb-sidebar">
         <tr>
           <th class="py-2.5 pr-3">User</th>
-          <th class="pr-3">Telegram ID</th>
           <th class="pr-3">Phone</th>
           <th class="pr-3">Main</th>
           <th class="pr-3">Winning</th>
           <th class="pr-3">Bonus</th>
           <th class="pr-3">Status</th>
-          <th class="pr-3">Adjust Balance</th>
+          <th class="pr-3">Joined</th>
           <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for u in users %}
-          <tr>
+          <tr class="jb-row-hover cursor-pointer"
+              onclick="openUserDrawer({{ u.id }})"
+              data-user-row
+              data-name="{{ u.full_name }}"
+              data-tgid="{{ u.telegram_id }}"
+              data-phone="{{ u.phone_number or 'Unverified' }}"
+              data-main="{{ '%.2f'|format(u.main_balance) }}"
+              data-winning="{{ '%.2f'|format(u.withdrawable_balance) }}"
+              data-bonus="{{ '%.2f'|format(u.bonus_balance) }}"
+              data-status="{{ 'Deleted' if u.is_deleted else ('Banned' if u.is_banned else 'Active') }}"
+              data-joined="{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '' }}">
             <td class="py-2.5 pr-3">
               <div class="font-bold jb-text">{{ u.full_name }}</div>
-              <div class="text-[11px] jb-text-muted">@{{ u.username or '—' }} ({{ u.language|upper }})</div>
+              <div class="text-[11px] jb-text-muted font-mono">ID {{ u.telegram_id }} • @{{ u.username or '—' }}</div>
             </td>
-            <td class="pr-3 font-mono jb-text-secondary tabular-nums">{{ u.telegram_id }}</td>
             <td class="pr-3 font-mono jb-text-secondary tabular-nums">{{ u.phone_number or 'Unverified' }}</td>
             <td class="pr-3 font-bold jb-text-accent tabular-nums">{{ "%.2f"|format(u.main_balance) }}</td>
             <td class="pr-3 font-bold jb-text-gold tabular-nums">{{ "%.2f"|format(u.withdrawable_balance) }}</td>
             <td class="pr-3 font-bold jb-text-info tabular-nums">{{ "%.2f"|format(u.bonus_balance) }}</td>
             <td class="pr-3">
-              {% if u.is_banned %}
+              {% if u.is_deleted %}
+                <span class="jb-badge-neutral px-2 py-0.5 rounded-full font-bold">Deleted</span>
+              {% elif u.is_banned %}
                 <span class="jb-badge-danger px-2 py-0.5 rounded-full font-bold">Banned</span>
               {% else %}
                 <span class="jb-badge-success px-2 py-0.5 rounded-full font-bold">Active</span>
               {% endif %}
             </td>
-            <td class="py-2 pr-3">
-              <form method="post" action="/admin/users/{{ u.id }}/balance" class="flex items-center gap-1">
-                <input type="number" step="0.01" name="amount" placeholder="+/- ETB" required class="jb-input w-20 px-2 py-1 rounded-lg tabular-nums" />
-                <select name="balance_type" class="jb-input px-1.5 py-1 rounded-lg">
-                  <option value="main">Main</option>
-                  <option value="bonus">Bonus</option>
-                </select>
-                <button type="submit" class="jb-btn-info px-2.5 py-1 rounded-lg">Apply</button>
-              </form>
+            <td class="pr-3 font-mono text-[11px] jb-text-muted whitespace-nowrap">
+              {{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '—' }}
             </td>
-            <td class="py-2 flex items-center gap-1.5">
-              <form method="post" action="/admin/users/{{ u.id }}/toggle-ban">
-                {% if u.is_banned %}
-                  <button class="jb-btn-primary px-2.5 py-1 rounded-lg">Unban</button>
-                {% else %}
-                  <button class="jb-btn-gold px-2.5 py-1 rounded-lg">Ban</button>
-                {% endif %}
-              </form>
-              <form method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Delete user {{ u.full_name }} permanently?');">
-                <button class="jb-btn-danger px-2.5 py-1 rounded-lg">Delete</button>
-              </form>
+            <td class="py-2 flex items-center gap-1.5" onclick="event.stopPropagation()">
+              <button type="button"
+                onclick="openAdjustModal({{ u.id }}, '{{ u.full_name|e }}', {{ u.main_balance }}, {{ u.withdrawable_balance }}, {{ u.bonus_balance }})"
+                class="jb-btn-info px-2.5 py-1 rounded-lg">Adjust</button>
+              {% if not u.is_deleted %}
+                <form id="ban-form-{{ u.id }}" method="post" action="/admin/users/{{ u.id }}/toggle-ban">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+                  <button type="button"
+                    onclick="confirmUserAction('ban-form-{{ u.id }}', '{{ 'Unban' if u.is_banned else 'Ban' }} {{ u.full_name|e }}?', '{{ 'Allow user to play again.' if u.is_banned else 'Block user from playing or logging in.' }}', 'gold')"
+                    class="{{ 'jb-btn-primary' if u.is_banned else 'jb-btn-gold' }} px-2.5 py-1 rounded-lg">
+                    {{ 'Unban' if u.is_banned else 'Ban' }}
+                  </button>
+                </form>
+                <form id="del-form-{{ u.id }}" method="post" action="/admin/users/{{ u.id }}/delete">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+                  <button type="button"
+                    onclick="confirmUserAction('del-form-{{ u.id }}', 'Soft-Delete {{ u.full_name|e }}?', 'User will be deactivated while preserving all financial & transaction records.', 'danger')"
+                    class="jb-btn-danger px-2.5 py-1 rounded-lg">Delete</button>
+                </form>
+              {% endif %}
             </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
   {% else %}
-    <p class="text-xs jb-text-muted py-6 text-center">No users found.</p>
+    <p class="text-xs jb-text-muted py-10 text-center">No users found.</p>
   {% endif %}
 </section>
+
+<!-- Pagination -->
+<div class="flex items-center justify-between text-xs jb-text-muted">
+  <span>Page {{ page }} of {{ total_pages }} ({{ total_rows }} users)</span>
+  <div class="flex gap-1.5">
+    {% if page > 1 %}
+      <a href="/admin/users?status={{ status_filter }}&sort={{ sort_key }}&q={{ search_q }}&page={{ page - 1 }}" class="jb-btn-secondary px-3 py-1.5 rounded-lg font-bold">Previous</a>
+    {% endif %}
+    {% if page < total_pages %}
+      <a href="/admin/users?status={{ status_filter }}&sort={{ sort_key }}&q={{ search_q }}&page={{ page + 1 }}" class="jb-btn-secondary px-3 py-1.5 rounded-lg font-bold">Next</a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- User Profile & Transaction Side Panel -->
+<div id="user-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs"></div>
+<aside id="user-detail-drawer" class="hidden fixed inset-y-0 right-0 z-[55] w-full max-w-md jb-sidebar border-l flex flex-col">
+  <div class="h-14 px-5 flex items-center justify-between border-b shrink-0" style="border-color: var(--jb-border-subtle);">
+    <h2 class="text-sm font-black jb-text">User Profile &amp; History</h2>
+    <button type="button" onclick="closeUserDrawer()" class="jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div id="user-drawer-body" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+    <div class="jb-text-muted text-center py-10">Loading user details...</div>
+  </div>
+</aside>
+
+<!-- Balance Adjustment Modal -->
+<div id="modal-balance-adjust" class="hidden fixed inset-0 z-[60] jb-modal-backdrop flex items-center justify-center p-4">
+  <div class="jb-modal-panel w-full max-w-md rounded-2xl p-5 space-y-4 text-xs">
+    <div class="flex items-center justify-between">
+      <h3 class="text-sm font-black jb-text">Adjust User Balance</h3>
+      <button type="button" onclick="document.getElementById('modal-balance-adjust').classList.add('hidden')" class="jb-text-muted p-1">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="form-balance-adjust" method="post" action="" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+      <div class="jb-card-inset rounded-xl p-3">
+        <div class="font-black jb-text" id="adj-user-name">User</div>
+        <div class="text-[11px] jb-text-muted mt-0.5" id="adj-balances-summary"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="jb-text-secondary font-bold">Wallet</label>
+          <select id="adj-wallet" name="balance_type" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-semibold">
+            <option value="main">Main Balance</option>
+            <option value="winning">Winning (Withdrawable)</option>
+            <option value="bonus">Bonus Balance</option>
+          </select>
+        </div>
+        <div>
+          <label class="jb-text-secondary font-bold">Amount (+/- ETB)</label>
+          <input id="adj-amount" name="amount" type="number" step="0.01" required placeholder="e.g. 50 or -20" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        </div>
+      </div>
+      <div id="adj-preview" class="jb-card-inset rounded-xl px-3 py-2 font-bold jb-text-secondary">
+        Old: 0.00 ETB -> New: 0.00 ETB
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold">Reason (Required)</label>
+        <input id="adj-reason" name="reason" type="text" required placeholder="Reason for adjustment (logged in audit trail)" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+      </div>
+      <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl font-black">Confirm Adjustment</button>
+    </form>
+  </div>
+</div>
+
+<script>
+  let adjBals = { main: 0, winning: 0, bonus: 0 };
+
+  function updateAdjPreview() {
+    const w = document.getElementById("adj-wallet").value;
+    const amt = parseFloat(document.getElementById("adj-amount").value || "0") || 0;
+    const oldVal = adjBals[w] || 0;
+    const newVal = Math.max(0, oldVal + amt);
+    document.getElementById("adj-preview").textContent =
+      `Old ${w.toUpperCase()}: ${oldVal.toFixed(2)} ETB -> New: ${newVal.toFixed(2)} ETB`;
+  }
+  document.getElementById("adj-wallet").addEventListener("change", updateAdjPreview);
+  document.getElementById("adj-amount").addEventListener("input", updateAdjPreview);
+
+  function openAdjustModal(uid, name, mainBal, winBal, bonusBal) {
+    adjBals = { main: mainBal, winning: winBal, bonus: bonusBal };
+    document.getElementById("form-balance-adjust").action = `/admin/users/${uid}/balance`;
+    document.getElementById("adj-user-name").textContent = name;
+    document.getElementById("adj-balances-summary").textContent =
+      `Main: ${mainBal.toFixed(2)} | Winning: ${winBal.toFixed(2)} | Bonus: ${bonusBal.toFixed(2)} ETB`;
+    document.getElementById("adj-amount").value = "";
+    document.getElementById("adj-reason").value = "";
+    updateAdjPreview();
+    document.getElementById("modal-balance-adjust").classList.remove("hidden");
+  }
+
+  function confirmUserAction(formId, title, message, variant) {
+    window.jbConfirm({
+      title,
+      message,
+      confirmText: "Confirm",
+      variant,
+      onConfirm: async () => {
+        document.getElementById(formId).submit();
+      },
+    });
+  }
+
+  function closeUserDrawer() {
+    document.getElementById("user-drawer-backdrop").classList.add("hidden");
+    document.getElementById("user-detail-drawer").classList.add("hidden");
+  }
+  document.getElementById("user-drawer-backdrop").addEventListener("click", closeUserDrawer);
+
+  async function openUserDrawer(uid) {
+    document.getElementById("user-drawer-backdrop").classList.remove("hidden");
+    document.getElementById("user-detail-drawer").classList.remove("hidden");
+    const body = document.getElementById("user-drawer-body");
+    body.innerHTML = `<div class="jb-text-muted text-center py-10">Loading user profile...</div>`;
+    try {
+      const res = await fetch(`/admin/api/users/${uid}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.detail || "Failed to load user");
+      const u = data.user;
+      const txs = data.transactions || [];
+      const txHtml = txs.length
+        ? txs.map((tx) => `<div class="py-2 flex items-center justify-between border-b" style="border-color: var(--jb-border-subtle);">
+            <div>
+              <div class="font-bold jb-text uppercase">${tx.type} <span class="text-[10px] jb-text-muted">[${tx.status}]</span></div>
+              <div class="text-[10px] jb-text-muted font-mono">${tx.reference_id || tx.method || "—"} • ${(tx.created_at || "").slice(0, 16)}</div>
+            </div>
+            <div class="font-black tabular-nums ${tx.type === 'withdrawal' ? 'jb-text-danger' : 'jb-text-accent'}">${Number(tx.amount).toFixed(2)} ETB</div>
+          </div>`).join("")
+        : `<div class="jb-text-muted text-center py-4">No transactions recorded.</div>`;
+
+      body.innerHTML = `
+        <div class="jb-card-inset rounded-xl p-4 space-y-1.5">
+          <div class="text-base font-black jb-text">${u.full_name}</div>
+          <div class="font-mono jb-text-secondary">TG: ${u.telegram_id} • @${u.username || "—"}</div>
+          <div class="font-mono jb-text-muted">Phone: ${u.phone_number || "Unverified"} • Lang: ${(u.language || "am").toUpperCase()}</div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="jb-card-accent rounded-xl p-2.5 text-center">
+            <div class="text-[10px] jb-text-muted">Main</div>
+            <div class="font-black jb-text-accent tabular-nums">${Number(u.main_balance).toFixed(2)}</div>
+          </div>
+          <div class="jb-card-gold rounded-xl p-2.5 text-center">
+            <div class="text-[10px] jb-text-muted">Winning</div>
+            <div class="font-black jb-text-gold tabular-nums">${Number(u.withdrawable_balance).toFixed(2)}</div>
+          </div>
+          <div class="jb-card-info rounded-xl p-2.5 text-center">
+            <div class="text-[10px] jb-text-muted">Bonus</div>
+            <div class="font-black jb-text-info tabular-nums">${Number(u.bonus_balance).toFixed(2)}</div>
+          </div>
+        </div>
+        <div class="jb-card-inset rounded-xl px-3 py-2 flex justify-between">
+          <span class="jb-text-muted">Bonus Wagering:</span>
+          <span class="font-bold jb-text tabular-nums">${Number(u.bonus_wagered).toFixed(2)} / ${Number(u.bonus_wager_required).toFixed(2)} ETB</span>
+        </div>
+        <div>
+          <h3 class="font-black jb-text-secondary mb-2">Recent Transactions (Last 30)</h3>
+          <div>${txHtml}</div>
+        </div>
+      `;
+    } catch (err) {
+      body.innerHTML = `<div class="jb-alert-error p-3 rounded-xl font-bold">${err.message}</div>`;
+    }
+  }
+
+  document.getElementById("btn-users-export-csv")?.addEventListener("click", () => {
+    const rows = Array.from(document.querySelectorAll("[data-user-row]")).map((tr) => [
+      tr.dataset.name, tr.dataset.tgid, tr.dataset.phone, tr.dataset.main,
+      tr.dataset.winning, tr.dataset.bonus, tr.dataset.status, tr.dataset.joined,
+    ]);
+    window.jbExportCsv("users.csv", ["Name", "Telegram ID", "Phone", "Main (ETB)", "Winning (ETB)", "Bonus (ETB)", "Status", "Joined"], rows);
+  });
+</script>
 {% endblock %}

@@ -1,12 +1,13 @@
+from datetime import datetime, timezone
 from typing import Optional, Tuple
 from aiogram import Bot
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
 from database import async_session_factory
 from i18n import t
-from models import SystemSetting, Transaction, User
+from models import PromoCode, PromoRedemption, SystemSetting, Transaction, User
 
 
 async def get_setting_float(session: AsyncSession, key: str, default: float) -> float:
@@ -132,6 +133,86 @@ async def apply_deposit_bonus_if_eligible(
     return bonus_amt
 
 
+async def redeem_promo_atomic(
+    session: AsyncSession,
+    user: User,
+    code_text: str,
+) -> Tuple[bool, str, float]:
+    """
+    Atomically redeem a promo code:
+    - Enforces active status, expiry date, max uses
+    - Enforces one redemption per user AND per phone number
+    - Uses conditional UPDATE to prevent race conditions on simultaneous requests
+    """
+    clean_code = (code_text or "").strip().upper()
+    promo = await session.scalar(
+        select(PromoCode).where(PromoCode.code == clean_code, PromoCode.is_active == True)  # noqa: E712
+    )
+    if promo is None:
+        return False, "Invalid or inactive promo code.", 0.0
+    if promo.expires_at is not None:
+        exp = promo.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp < datetime.now(timezone.utc):
+            return False, "Promo code has expired.", 0.0
+    if promo.current_uses >= promo.max_uses:
+        return False, "Promo code redemption limit reached.", 0.0
+
+    already_user = await session.scalar(
+        select(PromoRedemption.id).where(
+            PromoRedemption.user_id == user.id,
+            PromoRedemption.promo_id == promo.id,
+        )
+    )
+    if already_user is not None:
+        return False, "Promo code already redeemed.", 0.0
+
+    if user.phone_number:
+        already_phone = await session.scalar(
+            select(PromoRedemption.id).where(
+                PromoRedemption.phone_number == user.phone_number,
+                PromoRedemption.promo_id == promo.id,
+            )
+        )
+        if already_phone is not None:
+            return False, "Promo code already redeemed for this phone number.", 0.0
+
+    upd = await session.execute(
+        update(PromoCode)
+        .where(
+            PromoCode.id == promo.id,
+            PromoCode.is_active == True,  # noqa: E712
+            PromoCode.current_uses < PromoCode.max_uses,
+        )
+        .values(current_uses=PromoCode.current_uses + 1)
+    )
+    if upd.rowcount != 1:
+        return False, "Promo code redemption limit reached.", 0.0
+
+    wager_mult = max(0.0, await get_setting_float(session, "bonus_wagering_multiplier", 1.0))
+    user.bonus_balance = round(user.bonus_balance + promo.amount, 2)
+    user.bonus_wager_required = round(user.bonus_wager_required + (promo.amount * wager_mult), 2)
+    session.add(
+        PromoRedemption(
+            user_id=user.id,
+            promo_id=promo.id,
+            phone_number=user.phone_number,
+        )
+    )
+    session.add(
+        Transaction(
+            user_id=user.id,
+            type="promo",
+            amount=promo.amount,
+            balance_type="bonus",
+            status="completed",
+            reference_id=promo.code,
+        )
+    )
+    return True, "Promo code redeemed.", promo.amount
+
+
 async def process_transaction_decision(
     tx_id: int,
     approve: bool,
@@ -154,8 +235,18 @@ async def process_transaction_decision(
         if tx.status != "pending":
             return False, f"Transaction already {tx.status}."
 
+        target_status = "approved" if approve else "rejected"
+        claim_res = await session.execute(
+            update(Transaction)
+            .where(Transaction.id == tx_id, Transaction.status == "pending")
+            .values(status=target_status, admin_note=admin_note)
+        )
+        if claim_res.rowcount != 1:
+            return False, "Transaction already processed."
+
         user = await session.scalar(select(User).where(User.id == tx.user_id))
         if user is None:
+            await session.rollback()
             return False, "User not found."
 
         lang = user.language or "am"
@@ -163,8 +254,6 @@ async def process_transaction_decision(
 
         if tx.type == "deposit":
             if approve:
-                tx.status = "approved"
-                tx.admin_note = admin_note
                 user.main_balance = round(user.main_balance + tx.amount, 2)
                 dep_bonus = await apply_deposit_bonus_if_eligible(session, user, tx.id, tx.amount)
                 notify_user_text = t(lang, "deposit_approved_user", amount=tx.amount)
@@ -199,19 +288,13 @@ async def process_transaction_decision(
                             bonus=ref_bonus,
                         )
             else:
-                tx.status = "rejected"
-                tx.admin_note = admin_note
                 notify_user_text = t(lang, "deposit_rejected_user", amount=tx.amount)
 
         elif tx.type == "withdrawal":
             if approve:
-                tx.status = "approved"
-                tx.admin_note = admin_note
                 user.locked_balance = max(0.0, round(user.locked_balance - tx.amount, 2))
                 notify_user_text = t(lang, "withdraw_approved_user", amount=tx.amount)
             else:
-                tx.status = "rejected"
-                tx.admin_note = admin_note
                 user.locked_balance = max(0.0, round(user.locked_balance - tx.amount, 2))
                 user.main_balance = round(user.main_balance + tx.amount, 2)
                 user.withdrawable_balance = round(user.withdrawable_balance + tx.amount, 2)

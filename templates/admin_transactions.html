@@ -1,39 +1,72 @@
 {% extends "admin_base.html" %}
-{% block title %}Deposits & Withdrawals{% endblock %}
+{% block title %}Deposits &amp; Withdraws{% endblock %}
+{% block page_title %}Deposits &amp; Withdraws{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
-    <h1 class="text-xl font-black jb-text">Deposits & Withdrawals</h1>
-    <p class="text-xs jb-text-muted">Verify Telebirr / CBE receipts and process payouts</p>
+    <h1 class="text-xl font-black jb-text">Deposits &amp; Withdrawals</h1>
+    <p class="text-xs jb-text-muted">Verify TeleBirr / CBE Birr receipts and process payouts with required rejection reasons</p>
   </div>
-  <div class="flex gap-1.5 text-xs font-bold">
+  <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
     {% for st in ['pending', 'approved', 'rejected', 'all'] %}
-      <a href="/admin/transactions?status={{ st }}" class="px-3 py-1.5 rounded-lg capitalize {{ 'jb-btn-gold' if status_filter == st else 'jb-btn-secondary' }}">
+      <a href="/admin/transactions?status={{ st }}&method={{ method_filter }}&sort={{ sort_key }}&q={{ search_q }}"
+         class="px-3 py-1.5 rounded-lg capitalize {{ 'jb-btn-gold' if status_filter == st else 'jb-btn-secondary' }}">
         {{ st }}
       </a>
     {% endfor %}
+    <button type="button" id="btn-tx-export-csv" class="jb-btn-secondary px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Export CSV</span>
+    </button>
   </div>
 </div>
 
-<section class="jb-card rounded-2xl p-4 overflow-x-auto">
+<!-- Search, Method & Sort Bar -->
+<form method="get" action="/admin/transactions" class="jb-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5 text-xs">
+  <input type="hidden" name="status" value="{{ status_filter }}" />
+  <input name="q" value="{{ search_q }}" placeholder="Search user, phone, Txn ID, account..." class="jb-input flex-1 min-w-[180px] px-3 py-2 rounded-xl" />
+  <select name="method" class="jb-input px-3 py-2 rounded-xl font-semibold">
+    <option value="all" {{ 'selected' if method_filter == 'all' else '' }}>All Methods</option>
+    <option value="telebirr" {{ 'selected' if method_filter == 'telebirr' else '' }}>TeleBirr</option>
+    <option value="cbe_birr" {{ 'selected' if method_filter == 'cbe_birr' else '' }}>CBE Birr</option>
+  </select>
+  <select name="sort" class="jb-input px-3 py-2 rounded-xl font-semibold">
+    <option value="newest" {{ 'selected' if sort_key == 'newest' else '' }}>Newest First</option>
+    <option value="oldest" {{ 'selected' if sort_key == 'oldest' else '' }}>Oldest First</option>
+    <option value="amount_desc" {{ 'selected' if sort_key == 'amount_desc' else '' }}>Highest Amount</option>
+    <option value="amount_asc" {{ 'selected' if sort_key == 'amount_asc' else '' }}>Lowest Amount</option>
+  </select>
+  <button type="submit" class="jb-btn-primary px-4 py-2 rounded-xl font-bold">Filter</button>
+</form>
+
+<section class="jb-card rounded-2xl p-4 overflow-x-auto max-h-[70vh] overflow-y-auto">
   {% if rows %}
-    <table class="jb-table w-full text-left text-xs">
-      <thead>
+    <table id="tx-table" class="jb-table w-full text-left text-xs">
+      <thead class="sticky top-0 z-10 jb-sidebar">
         <tr>
           <th class="py-2.5 pr-3">ID</th>
           <th class="pr-3">Type</th>
           <th class="pr-3">User</th>
           <th class="pr-3">Method</th>
           <th class="pr-3">Amount</th>
-          <th class="pr-3">Reference / Account</th>
+          <th class="pr-3">Reference &amp; Receipt</th>
+          <th class="pr-3">Time (UTC)</th>
           <th class="pr-3">Status</th>
           <th>Action</th>
         </tr>
       </thead>
       <tbody>
         {% for tx, u in rows %}
-          <tr>
+          <tr data-tx-row
+              data-id="{{ tx.id }}"
+              data-type="{{ tx.type }}"
+              data-user="{{ u.full_name }}"
+              data-method="{{ tx.method or '' }}"
+              data-amount="{{ '%.2f'|format(tx.amount) }}"
+              data-ref="{{ tx.reference_id or tx.account_number or '' }}"
+              data-status="{{ tx.status }}"
+              data-time="{{ tx.created_at.strftime('%Y-%m-%d %H:%M') if tx.created_at else '' }}">
             <td class="py-3 pr-3 font-mono jb-text-muted">#{{ tx.id }}</td>
             <td class="pr-3 font-black uppercase {{ 'jb-text-accent' if tx.type == 'deposit' else 'jb-text-info' }}">{{ tx.type }}</td>
             <td class="pr-3">
@@ -45,20 +78,19 @@
             <td class="pr-3 max-w-xs">
               {% if tx.reference_id %}
                 {% if tx.reference_id.startswith('http://') or tx.reference_id.startswith('https://') %}
-                  <a href="{{ tx.reference_id }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold">
-                    🔗 Open Receipt Link ↗
+                  <a href="{{ tx.reference_id }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold">
+                    Open Receipt
                   </a>
-                  <div class="text-[10px] jb-text-muted truncate mt-0.5">{{ tx.reference_id }}</div>
                 {% else %}
                   <div class="flex flex-wrap items-center gap-1.5">
                     <code class="jb-code px-2 py-0.5 rounded">{{ tx.reference_id }}</code>
                     {% if tx.type == 'deposit' and tx.method == 'telebirr' %}
                       <a href="{{ tb_base }}/receipt/{{ tx.reference_id }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold text-[11px]">
-                        🔗 Receipt ↗
+                        Receipt
                       </a>
                     {% elif tx.type == 'deposit' and tx.method == 'cbe_birr' %}
                       <a href="{{ cb_base }}/aureceipt?TID={{ tx.reference_id }}&PH={{ cb_number_251 }}" target="_blank" rel="noopener noreferrer" class="jb-pill-info inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold text-[11px]">
-                        🔗 Receipt ↗
+                        Receipt
                       </a>
                     {% endif %}
                   </div>
@@ -68,7 +100,7 @@
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="jb-text font-mono">{{ tx.account_number }}</span>
                   <button type="button" onclick="copyWithdrawAccount(this, '{{ tx.account_number }}')" class="jb-btn-secondary px-2 py-0.5 rounded-md text-[10px] font-bold">
-                    📋 Copy
+                    Copy
                   </button>
                 </div>
                 <div class="text-[11px] jb-text-muted">{{ tx.account_name }}</div>
@@ -76,6 +108,9 @@
               {% if tx.admin_note %}
                 <div class="text-[10px] jb-text-muted mt-1">{{ tx.admin_note }}</div>
               {% endif %}
+            </td>
+            <td class="pr-3 font-mono text-[11px] jb-text-muted whitespace-nowrap">
+              {{ tx.created_at.strftime('%Y-%m-%d %H:%M') if tx.created_at else '—' }}
             </td>
             <td class="pr-3">
               {% if tx.status == 'pending' %}
@@ -91,20 +126,13 @@
                 <div class="flex flex-wrap gap-1.5">
                   {% if tx.type == 'deposit' and tx.method in ('telebirr', 'cbe_birr') %}
                     <form method="post" action="/admin/tx/{{ tx.id }}/reverify">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
                       <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />
-                      <button class="jb-btn-info px-2.5 py-1 rounded-lg" title="Re-check receipt portal">🔄 Re-verify</button>
+                      <button class="jb-btn-info px-2.5 py-1 rounded-lg">Re-verify</button>
                     </form>
                   {% endif %}
-                  <form method="post" action="/admin/tx/{{ tx.id }}/decide">
-                    <input type="hidden" name="decision" value="approve" />
-                    <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />
-                    <button class="jb-btn-primary px-3 py-1 rounded-lg">Approve</button>
-                  </form>
-                  <form method="post" action="/admin/tx/{{ tx.id }}/decide">
-                    <input type="hidden" name="decision" value="reject" />
-                    <input type="hidden" name="next_url" value="/admin/transactions?status={{ status_filter }}" />
-                    <button class="jb-btn-danger px-3 py-1 rounded-lg">Reject</button>
-                  </form>
+                  <button type="button" onclick="decideTx({{ tx.id }}, 'approve', '{{ tx.type }}', '{{ '%.2f'|format(tx.amount) }}')" class="jb-btn-primary px-3 py-1 rounded-lg">Approve</button>
+                  <button type="button" onclick="decideTx({{ tx.id }}, 'reject', '{{ tx.type }}', '{{ '%.2f'|format(tx.amount) }}')" class="jb-btn-danger px-3 py-1 rounded-lg">Reject</button>
                 </div>
               {% else %}
                 <span class="jb-text-muted">—</span>
@@ -115,17 +143,71 @@
       </tbody>
     </table>
   {% else %}
-    <p class="text-xs jb-text-muted py-6 text-center">No {{ status_filter }} transactions found.</p>
+    <p class="text-xs jb-text-muted py-10 text-center">No {{ status_filter }} transactions found.</p>
   {% endif %}
 </section>
+
+<!-- Pagination -->
+<div class="flex items-center justify-between text-xs jb-text-muted">
+  <span>Showing page {{ page }} of {{ total_pages }} ({{ total_rows }} records)</span>
+  <div class="flex gap-1.5">
+    {% if page > 1 %}
+      <a href="/admin/transactions?status={{ status_filter }}&method={{ method_filter }}&sort={{ sort_key }}&q={{ search_q }}&page={{ page - 1 }}" class="jb-btn-secondary px-3 py-1.5 rounded-lg font-bold">Previous</a>
+    {% endif %}
+    {% if page < total_pages %}
+      <a href="/admin/transactions?status={{ status_filter }}&method={{ method_filter }}&sort={{ sort_key }}&q={{ search_q }}&page={{ page + 1 }}" class="jb-btn-secondary px-3 py-1.5 rounded-lg font-bold">Next</a>
+    {% endif %}
+  </div>
+</div>
+
 <script>
+  const TX_CSRF = "{{ csrf_token(request) }}";
   function copyWithdrawAccount(btn, text) {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(text).then(() => {
       const orig = btn.textContent;
-      btn.textContent = "✓ Copied";
+      btn.textContent = "Copied";
+      window.jbToast("Account copied to clipboard", "success");
       setTimeout(() => { btn.textContent = orig; }, 1400);
     });
   }
+
+  function decideTx(txId, decision, txType, amount) {
+    const isReject = decision === "reject";
+    window.jbConfirm({
+      title: isReject ? `Reject ${txType} #${txId}` : `Approve ${txType} #${txId}`,
+      message: isReject
+        ? `Reject ${amount} ETB ${txType} #${txId}. A reason is required and logged.`
+        : `Confirm approving ${amount} ETB ${txType} #${txId}?`,
+      confirmText: isReject ? "Reject" : "Approve",
+      variant: isReject ? "danger" : "primary",
+      requireReason: isReject,
+      onConfirm: async ({ reason }) => {
+        const fd = new FormData();
+        fd.append("csrf_token", TX_CSRF);
+        fd.append("decision", decision);
+        fd.append("reason", reason || "");
+        const res = await fetch(`/admin/tx/${txId}/decide`, {
+          method: "POST",
+          headers: { "Accept": "application/json" },
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.detail || "Action failed");
+        }
+        window.jbToast(data.message || "Updated!", "success");
+        setTimeout(() => window.location.reload(), 600);
+      },
+    });
+  }
+
+  document.getElementById("btn-tx-export-csv")?.addEventListener("click", () => {
+    const rows = Array.from(document.querySelectorAll("[data-tx-row]")).map((tr) => [
+      tr.dataset.id, tr.dataset.type, tr.dataset.user, tr.dataset.method,
+      tr.dataset.amount, tr.dataset.ref, tr.dataset.time, tr.dataset.status,
+    ]);
+    window.jbExportCsv("transactions.csv", ["ID", "Type", "User", "Method", "Amount (ETB)", "Reference", "Time (UTC)", "Status"], rows);
+  });
 </script>
 {% endblock %}

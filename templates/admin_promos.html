@@ -1,52 +1,221 @@
 {% extends "admin_base.html" %}
 {% block title %}Promo Codes{% endblock %}
+{% block page_title %}Promo Codes{% endblock %}
 
 {% block content %}
-<div>
-  <h1 class="text-xl font-black jb-text">Promo Codes</h1>
-  <p class="text-xs jb-text-muted">Create and monitor bonus coupon codes</p>
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-black jb-text">Promo Codes</h1>
+    <p class="text-xs jb-text-muted">Create, manage, and audit promo codes (one redemption per user &amp; phone, race-condition safe)</p>
+  </div>
+  <button type="button" id="btn-promos-export-csv" class="jb-btn-secondary px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5">
+    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span>Export CSV</span>
+  </button>
 </div>
 
-<section class="jb-card rounded-2xl p-5">
-  <h2 class="text-sm font-bold jb-text-secondary mb-3">Create New Promo Code</h2>
-  <form method="post" action="/admin/promos" class="flex flex-wrap gap-3 text-xs">
-    <input name="code" placeholder="CODE (e.g. JEBENA100)" required class="jb-input flex-1 min-w-[160px] px-3 py-2 rounded-xl uppercase" />
-    <input name="amount" type="number" step="0.01" placeholder="Bonus ETB" required class="jb-input w-32 px-3 py-2 rounded-xl tabular-nums" />
-    <input name="max_uses" type="number" value="100" required class="jb-input w-28 px-3 py-2 rounded-xl tabular-nums" />
-    <button type="submit" class="jb-btn-gold px-5 py-2 rounded-xl">Create Promo</button>
-  </form>
-</section>
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+  <!-- Create Promo Form -->
+  <section class="xl:col-span-4 jb-card rounded-2xl p-5 space-y-4 text-xs">
+    <h2 class="text-sm font-black jb-text">Create Promo Code</h2>
+    <form method="post" action="/admin/promos" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+      <div>
+        <label class="jb-text-secondary font-bold">Promo Code</label>
+        <div class="flex gap-2 mt-1">
+          <input id="promo-code-input" name="code" placeholder="HABESHA100" required class="jb-input flex-1 px-3 py-2 rounded-xl uppercase font-mono" />
+          <button type="button" id="btn-gen-code" class="jb-btn-secondary px-3 py-2 rounded-xl font-bold shrink-0">Random</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="jb-text-secondary font-bold">Bonus (ETB)</label>
+          <input id="promo-amount-input" name="amount" type="number" step="1" min="1" value="25" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        </div>
+        <div>
+          <label class="jb-text-secondary font-bold">Max Redemptions</label>
+          <input id="promo-max-input" name="max_uses" type="number" min="1" value="100" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        </div>
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold">Expiry Date (Optional)</label>
+        <input name="expires_at" type="date" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+      </div>
+      <div class="jb-card-gold rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+        <span class="font-bold jb-text-muted">Max Total Cost:</span>
+        <span id="promo-max-cost" class="text-sm font-black jb-text-gold tabular-nums">2,500.00 ETB</span>
+      </div>
+      <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl font-black">Create Promo Code</button>
+    </form>
+  </section>
 
-<section class="jb-card rounded-2xl p-4 overflow-x-auto">
-  {% if promos %}
-    <table class="jb-table w-full text-left text-xs">
-      <thead>
-        <tr>
-          <th class="py-2">Code</th>
-          <th>Bonus Amount</th>
-          <th>Redemptions</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for p in promos %}
+  <!-- Promos Table -->
+  <section class="xl:col-span-8 jb-card rounded-2xl p-5 space-y-3 overflow-x-auto max-h-[72vh] overflow-y-auto">
+    <form method="get" action="/admin/promos" class="flex flex-wrap items-center gap-2 text-xs">
+      <input name="q" value="{{ search_q }}" placeholder="Search code..." class="jb-input flex-1 min-w-[160px] px-3 py-1.5 rounded-xl uppercase" />
+      <select name="status" class="jb-input px-3 py-1.5 rounded-xl font-semibold">
+        <option value="all" {{ 'selected' if status_filter == 'all' else '' }}>All</option>
+        <option value="active" {{ 'selected' if status_filter == 'active' else '' }}>Active</option>
+        <option value="inactive" {{ 'selected' if status_filter == 'inactive' else '' }}>Inactive</option>
+      </select>
+      <button type="submit" class="jb-btn-secondary px-3 py-1.5 rounded-xl font-bold">Filter</button>
+    </form>
+
+    {% if promos %}
+      <table class="jb-table w-full text-left text-xs">
+        <thead class="sticky top-0 z-10 jb-sidebar">
           <tr>
-            <td class="py-2.5"><code class="jb-code px-2 py-0.5 rounded font-bold">{{ p.code }}</code></td>
-            <td class="font-bold jb-text-accent tabular-nums">{{ "%.2f"|format(p.amount) }} ETB</td>
-            <td class="jb-text-secondary tabular-nums">{{ p.current_uses }} / {{ p.max_uses }}</td>
-            <td>
-              {% if p.is_active and p.current_uses < p.max_uses %}
-                <span class="jb-badge-success px-2 py-0.5 rounded-full font-bold">Active</span>
-              {% else %}
-                <span class="jb-badge-neutral px-2 py-0.5 rounded-full font-bold">Exhausted</span>
-              {% endif %}
-            </td>
+            <th class="py-2.5 pr-3">Code</th>
+            <th class="pr-3">Bonus</th>
+            <th class="pr-3">Uses</th>
+            <th class="pr-3">Expires</th>
+            <th class="pr-3">Status</th>
+            <th>Actions</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="text-xs jb-text-muted py-6 text-center">No promo codes created yet.</p>
-  {% endif %}
-</section>
+        </thead>
+        <tbody>
+          {% for p in promos %}
+            <tr data-promo-row
+                data-code="{{ p.code }}"
+                data-amount="{{ '%.2f'|format(p.amount) }}"
+                data-uses="{{ p.current_uses }}/{{ p.max_uses }}"
+                data-expires="{{ p.expires_at.strftime('%Y-%m-%d') if p.expires_at else 'Never' }}"
+                data-status="{{ 'Active' if p.is_active else 'Inactive' }}">
+              <td class="py-2.5 pr-3">
+                <div class="flex items-center gap-1.5">
+                  <code class="jb-code px-2 py-0.5 rounded font-bold">{{ p.code }}</code>
+                  <button type="button" onclick="copyCode('{{ p.code }}')" class="jb-btn-secondary px-2 py-0.5 rounded text-[10px] font-bold">Copy</button>
+                </div>
+              </td>
+              <td class="pr-3 font-bold jb-text-gold tabular-nums">{{ "%.2f"|format(p.amount) }} ETB</td>
+              <td class="pr-3 font-mono jb-text-secondary tabular-nums">{{ p.current_uses }} / {{ p.max_uses }}</td>
+              <td class="pr-3 font-mono text-[11px] jb-text-muted">{{ p.expires_at.strftime('%Y-%m-%d') if p.expires_at else 'Never' }}</td>
+              <td class="pr-3">
+                <span class="px-2 py-0.5 rounded-full font-bold {{ 'jb-badge-success' if p.is_active else 'jb-badge-danger' }}">
+                  {{ 'Active' if p.is_active else 'Inactive' }}
+                </span>
+              </td>
+              <td class="py-2 flex flex-wrap gap-1.5">
+                <button type="button" onclick="openPromoHistory({{ p.id }})" class="jb-btn-secondary px-2.5 py-1 rounded-lg font-bold">History</button>
+                <button type="button" onclick="openEditPromo({{ p.id }}, '{{ p.code }}', {{ p.amount }}, {{ p.max_uses }}, '{{ p.expires_at.strftime('%Y-%m-%d') if p.expires_at else '' }}')" class="jb-btn-info px-2.5 py-1 rounded-lg">Edit</button>
+                <form method="post" action="/admin/promos/{{ p.id }}/toggle">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+                  <button type="submit" class="{{ 'jb-btn-danger' if p.is_active else 'jb-btn-primary' }} px-2.5 py-1 rounded-lg">
+                    {{ 'Deactivate' if p.is_active else 'Activate' }}
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="text-xs jb-text-muted py-10 text-center">No promo codes found.</p>
+    {% endif %}
+  </section>
+</div>
+
+<!-- Edit Promo Modal -->
+<div id="modal-edit-promo" class="hidden fixed inset-0 z-[60] jb-modal-backdrop flex items-center justify-center p-4">
+  <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-5 space-y-4 text-xs">
+    <div class="flex items-center justify-between">
+      <h3 id="edit-promo-title" class="text-sm font-black jb-text">Edit Promo</h3>
+      <button type="button" onclick="document.getElementById('modal-edit-promo').classList.add('hidden')" class="jb-text-muted p-1">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="form-edit-promo" method="post" action="" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+      <div>
+        <label class="jb-text-secondary font-bold">Bonus (ETB)</label>
+        <input id="ep-amount" name="amount" type="number" step="1" min="1" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold">Max Redemptions</label>
+        <input id="ep-max" name="max_uses" type="number" min="1" required class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold">Expiry Date (Optional)</label>
+        <input id="ep-expires" name="expires_at" type="date" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+      </div>
+      <button type="submit" class="jb-btn-primary w-full py-2.5 rounded-xl font-black">Save Promo</button>
+    </form>
+  </div>
+</div>
+
+<!-- Redemption History Modal -->
+<div id="modal-promo-history" class="hidden fixed inset-0 z-[60] jb-modal-backdrop flex items-center justify-center p-4">
+  <div class="jb-modal-panel w-full max-w-lg rounded-2xl p-5 space-y-3 text-xs">
+    <div class="flex items-center justify-between">
+      <h3 id="ph-title" class="text-sm font-black jb-text">Redemption History</h3>
+      <button type="button" onclick="document.getElementById('modal-promo-history').classList.add('hidden')" class="jb-text-muted p-1">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="ph-body" class="max-h-72 overflow-y-auto space-y-1">Loading...</div>
+  </div>
+</div>
+
+<script>
+  function updateMaxCost() {
+    const amt = parseFloat(document.getElementById("promo-amount-input").value || "0") || 0;
+    const maxU = parseInt(document.getElementById("promo-max-input").value || "0", 10) || 0;
+    document.getElementById("promo-max-cost").textContent = (amt * maxU).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ETB";
+  }
+  document.getElementById("promo-amount-input").addEventListener("input", updateMaxCost);
+  document.getElementById("promo-max-input").addEventListener("input", updateMaxCost);
+
+  document.getElementById("btn-gen-code").addEventListener("click", () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "JEBENA";
+    for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    document.getElementById("promo-code-input").value = out;
+  });
+
+  function copyCode(code) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(code).then(() => window.jbToast(`Copied ${code}`, "success"));
+  }
+
+  function openEditPromo(id, code, amount, maxUses, expiresAt) {
+    document.getElementById("edit-promo-title").textContent = `Edit ${code}`;
+    document.getElementById("form-edit-promo").action = `/admin/promos/${id}/edit`;
+    document.getElementById("ep-amount").value = amount;
+    document.getElementById("ep-max").value = maxUses;
+    document.getElementById("ep-expires").value = expiresAt || "";
+    document.getElementById("modal-edit-promo").classList.remove("hidden");
+  }
+
+  async function openPromoHistory(id) {
+    const modal = document.getElementById("modal-promo-history");
+    const body = document.getElementById("ph-body");
+    body.innerHTML = `<div class="jb-text-muted text-center py-6">Loading...</div>`;
+    modal.classList.remove("hidden");
+    try {
+      const res = await fetch(`/admin/api/promos/${id}/redemptions`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.detail || "Failed");
+      document.getElementById("ph-title").textContent = `Redemptions: ${data.promo.code}`;
+      const rows = data.redemptions || [];
+      body.innerHTML = rows.length
+        ? rows.map((r) => `<div class="py-2 flex items-center justify-between border-b" style="border-color: var(--jb-border-subtle);">
+            <div>
+              <div class="font-bold jb-text">${r.user_name}</div>
+              <div class="text-[10px] jb-text-muted font-mono">TG ${r.telegram_id} • ${r.phone_number}</div>
+            </div>
+            <div class="text-[10px] font-mono jb-text-secondary">${(r.redeemed_at || "").slice(0, 16)}</div>
+          </div>`).join("")
+        : `<div class="jb-text-muted text-center py-6">No redemptions yet.</div>`;
+    } catch (e) {
+      body.innerHTML = `<div class="jb-alert-error p-3 rounded-xl font-bold">${e.message}</div>`;
+    }
+  }
+
+  document.getElementById("btn-promos-export-csv")?.addEventListener("click", () => {
+    const rows = Array.from(document.querySelectorAll("[data-promo-row]")).map((tr) => [
+      tr.dataset.code, tr.dataset.amount, tr.dataset.uses, tr.dataset.expires, tr.dataset.status,
+    ]);
+    window.jbExportCsv("promo_codes.csv", ["Code", "Bonus (ETB)", "Uses", "Expires", "Status"], rows);
+  });
+</script>
 {% endblock %}

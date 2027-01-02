@@ -111,6 +111,18 @@ async def init_db() -> None:
                 await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN bonus_wagered FLOAT NOT NULL DEFAULT 0.0")
             if "broadcast_opt_out" not in col_names:
                 await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN broadcast_opt_out BOOLEAN NOT NULL DEFAULT 0")
+            if "is_deleted" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0")
+            if "deleted_at" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN deleted_at DATETIME")
+
+            p_cols = {c[1] for c in (await conn.exec_driver_sql("PRAGMA table_info(promo_codes)")).fetchall()}
+            if "expires_at" not in p_cols:
+                await conn.exec_driver_sql("ALTER TABLE promo_codes ADD COLUMN expires_at DATETIME")
+
+            pr_cols = {c[1] for c in (await conn.exec_driver_sql("PRAGMA table_info(promo_redemptions)")).fetchall()}
+            if "phone_number" not in pr_cols:
+                await conn.exec_driver_sql("ALTER TABLE promo_redemptions ADD COLUMN phone_number VARCHAR(32)")
         else:
             await conn.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS withdrawable_balance DOUBLE PRECISION NOT NULL DEFAULT 0.0"
@@ -123,6 +135,18 @@ async def init_db() -> None:
             )
             await conn.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS broadcast_opt_out BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE promo_redemptions ADD COLUMN IF NOT EXISTS phone_number VARCHAR(32)"
             )
 
     async with async_session_factory() as session:
