@@ -429,6 +429,8 @@ def parse_cbebirr_receipt_pdf(
     # Verify Paid amount
     amt_match = re.search(r"paid\s*amount\s*([0-9,]+(?:\.[0-9]+)?)", lower)
     if not amt_match:
+        amt_match = re.search(r"total\s*paid\s*amount\s*([0-9,]+(?:\.[0-9]+)?)", lower)
+    if not amt_match:
         amt_match = re.search(
             rf"{re.escape(expected_txn_id.lower())}\s+[0-9-]{{8,12}}\s+[0-9:]{{4,8}}\s+([0-9,]+(?:\.[0-9]+)?)",
             lower,
@@ -637,7 +639,18 @@ async def verify_and_record_deposit(
                     amount,
                 )
             else:
-                if body_bytes[:4] == b"%PDF" or "pdf" in content_type.lower():
+                is_pdf = b"%PDF" in body_bytes[:64] or "pdf" in content_type.lower()
+                if not is_pdf and not receipt_url and user.phone_number:
+                    # CBE Birr ?PH= expects the payer's phone; retry with user's registered phone
+                    payer_ph = normalize_phone_251(user.phone_number)
+                    if payer_ph and payer_ph != normalize_phone_251(expected_number):
+                        alt_url = f"{cb_base.rstrip('/')}/aureceipt?TID={txn_id}&PH={payer_ph}"
+                        sc2, bb2, ct2, _ = await _fetch_receipt_bytes(
+                            alt_url, relay_url=relay_url, relay_secret=relay_secret
+                        )
+                        if sc2 == 200 and bb2 and (b"%PDF" in bb2[:64] or "pdf" in ct2.lower()):
+                            body_bytes, content_type, is_pdf = bb2, ct2, True
+                if is_pdf:
                     portal_reachable = True
                     verify_ok, verify_reason = parse_cbebirr_receipt_pdf(
                         body_bytes, txn_id, expected_name, expected_number, amount
@@ -811,6 +824,11 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
         relay_url = await get_setting_str(session, "receipt_relay_url", "")
         relay_secret = await get_setting_str(session, "receipt_relay_secret", "")
 
+        user_phone = ""
+        if method_norm == "cbe_birr":
+            u_row = await session.scalar(select(User.phone_number).where(User.id == tx.user_id))
+            user_phone = u_row or ""
+
         txn_id = tx.reference_id.strip().upper()
         expected_name = tb_name if method_norm == "telebirr" else cb_name
         expected_number = tb_number if method_norm == "telebirr" else cb_number
@@ -831,7 +849,17 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
             body_bytes.decode("utf-8", "ignore"), txn_id, expected_name, expected_number, expected_amount
         )
     else:
-        if body_bytes[:4] != b"%PDF" and "pdf" not in content_type.lower():
+        is_pdf = b"%PDF" in body_bytes[:64] or "pdf" in content_type.lower()
+        if not is_pdf and user_phone:
+            payer_ph = normalize_phone_251(user_phone)
+            if payer_ph and payer_ph != normalize_phone_251(expected_number):
+                alt_url = f"{cb_base.rstrip('/')}/aureceipt?TID={txn_id}&PH={payer_ph}"
+                sc2, bb2, ct2, _ = await _fetch_receipt_bytes(
+                    alt_url, relay_url=relay_url, relay_secret=relay_secret
+                )
+                if sc2 == 200 and bb2 and (b"%PDF" in bb2[:64] or "pdf" in ct2.lower()):
+                    body_bytes, content_type, is_pdf = bb2, ct2, True
+        if not is_pdf:
             return False, "CBE Birr portal did not return a PDF receipt."
         ok, reason = parse_cbebirr_receipt_pdf(body_bytes, txn_id, expected_name, expected_number, expected_amount)
 

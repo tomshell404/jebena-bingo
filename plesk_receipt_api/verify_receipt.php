@@ -54,29 +54,48 @@ if (!in_array($scheme, ['http', 'https'], true) || !in_array($host, $ALLOWED_HOS
     exit;
 }
 
-$ch = curl_init($targetUrl);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_FOLLOWLOCATION => true,
-    CURLOPT_MAXREDIRS => 5,
-    CURLOPT_CONNECTTIMEOUT => 12,
-    CURLOPT_TIMEOUT => 25,
-    CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-    CURLOPT_ENCODING => '',
-    CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-    CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    CURLOPT_HTTPHEADER => [
-        'Accept: text/html,application/xhtml+xml,application/pdf,*/*;q=0.9',
-        'Accept-Language: en-US,en;q=0.9',
-        'Connection: close',
-    ],
-]);
+function fetch_with_curl($targetUrl, $verifySsl = true) {
+    $ch = curl_init($targetUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 5,
+        CURLOPT_CONNECTTIMEOUT => 12,
+        CURLOPT_TIMEOUT => 25,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_ENCODING => '',
+        CURLOPT_COOKIEFILE => '',
+        CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+        CURLOPT_SSL_VERIFYPEER => $verifySsl,
+        CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
+        CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        CURLOPT_HTTPHEADER => [
+            'Accept: text/html,application/xhtml+xml,application/pdf,*/*;q=0.9',
+            'Accept-Language: en-US,en;q=0.9',
+            'Connection: close',
+        ],
+    ]);
+    $body = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    $curlErr = curl_error($ch);
+    curl_close($ch);
+    return [$body, $httpCode, $contentType, $curlErr];
+}
 
-$body = curl_exec($ch);
-$httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-$curlErr = curl_error($ch);
-curl_close($ch);
+list($body, $httpCode, $contentType, $curlErr) = fetch_with_curl($targetUrl, true);
+if ($body === false || $httpCode === 0) {
+    // Retry without strict SSL verification (CBE Birr / local portals often have incomplete CA chains)
+    list($body2, $httpCode2, $contentType2, $curlErr2) = fetch_with_curl($targetUrl, false);
+    if ($body2 !== false && $httpCode2 > 0) {
+        $body = $body2;
+        $httpCode = $httpCode2;
+        $contentType = $contentType2;
+        $curlErr = $curlErr2;
+    } elseif ($curlErr2 !== '') {
+        $curlErr = $curlErr2;
+    }
+}
 
 // Fallback to PHP stream context if cURL timed out / failed to connect
 if (($body === false || $httpCode === 0) && ini_get('allow_url_fopen')) {
@@ -86,6 +105,10 @@ if (($body === false || $httpCode === 0) && ini_get('allow_url_fopen')) {
             'timeout' => 20,
             'ignore_errors' => true,
             'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\nAccept: text/html,application/pdf,*/*\r\nConnection: close\r\n",
+        ],
+        'ssl' => [
+            'verify_peer' => false,
+            'verify_peer_name' => false,
         ],
     ]);
     $streamBody = @file_get_contents($targetUrl, false, $ctx);
