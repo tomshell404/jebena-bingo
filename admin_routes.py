@@ -563,6 +563,7 @@ async def admin_broadcast(
     request: Request,
     message_text: str = Form(...),
     image_url: str = Form(""),
+    image_file: Optional[UploadFile] = File(default=None),
     mode: str = Form("all"),
     csrf_token: Optional[str] = Form(default=None),
 ):
@@ -585,7 +586,29 @@ async def admin_broadcast(
         return RedirectResponse(url="/admin/settings", status_code=303)
 
     clean_img = (image_url or "").strip()
-    if clean_img and not clean_img.startswith(("http://", "https://")):
+    photo_bytes: Optional[bytes] = None
+    photo_filename = "broadcast.jpg"
+    if image_file is not None and image_file.filename:
+        raw_bytes = await image_file.read()
+        if raw_bytes:
+            if len(raw_bytes) > 5 * 1024 * 1024:
+                msg = "Uploaded image must be 5 MB or smaller."
+                if is_ajax:
+                    return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+                request.session["flash"] = msg
+                return RedirectResponse(url="/admin/settings", status_code=303)
+            ct = (image_file.content_type or "").lower()
+            fname_low = image_file.filename.lower()
+            if not (ct.startswith("image/") or fname_low.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif"))):
+                msg = "Uploaded file must be a valid image (PNG, JPG, WEBP, or GIF)."
+                if is_ajax:
+                    return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+                request.session["flash"] = msg
+                return RedirectResponse(url="/admin/settings", status_code=303)
+            photo_bytes = raw_bytes
+            photo_filename = image_file.filename
+
+    if not photo_bytes and clean_img and not clean_img.startswith(("http://", "https://")):
         if is_ajax:
             return JSONResponse({"ok": False, "detail": "Image URL must start with http:// or https://."}, status_code=400)
         request.session["flash"] = "Image URL must start with http:// or https://."
@@ -628,11 +651,20 @@ async def admin_broadcast(
                 or 0
             )
 
+    from aiogram.types import BufferedInputFile
+
     sent = 0
     failed = 0
     for idx, tg_id in enumerate(tg_ids):
         try:
-            if clean_img:
+            if photo_bytes:
+                await bot.send_photo(
+                    tg_id,
+                    photo=BufferedInputFile(photo_bytes, filename=photo_filename),
+                    caption=clean_msg,
+                    parse_mode="HTML",
+                )
+            elif clean_img:
                 await bot.send_photo(tg_id, photo=clean_img, caption=clean_msg, parse_mode="HTML")
             else:
                 await bot.send_message(tg_id, clean_msg, parse_mode="HTML")

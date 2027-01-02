@@ -345,7 +345,7 @@
       </div>
     </div>
 
-    <form id="admin-broadcast-form" method="post" action="/admin/broadcast" class="space-y-3">
+    <form id="admin-broadcast-form" method="post" action="/admin/broadcast" enctype="multipart/form-data" class="space-y-3">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
       <input type="hidden" id="bc-mode" name="mode" value="all" />
       <div class="jb-card-inset rounded-xl p-3 space-y-2">
@@ -364,10 +364,23 @@
           <button type="button" data-bc-tpl="maintenance" class="bc-tpl-btn jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">🔧 System Update</button>
         </div>
       </div>
-      <div>
-        <label class="jb-text-secondary font-bold">Optional Image URL (https://...)</label>
-        <input id="bc-image-url" name="image_url" type="url" placeholder="https://example.com/promo-banner.jpg"
-          class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label class="jb-text-secondary font-bold">Attach Image File (Optional, max 5MB)</label>
+          <div class="flex items-center gap-2 mt-1">
+            <label for="bc-image-file" class="jb-btn-secondary px-3 py-2 rounded-xl font-bold cursor-pointer inline-flex items-center gap-1.5 shrink-0">
+              <span>🖼️</span><span>Select Image</span>
+            </label>
+            <input id="bc-image-file" name="image_file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+            <span id="bc-image-filename" class="text-[11px] jb-text-muted truncate flex-1">No file selected</span>
+            <button type="button" id="btn-bc-clear-file" class="hidden jb-btn-danger-soft px-2 py-1 rounded-lg text-[10px]">✕</button>
+          </div>
+        </div>
+        <div>
+          <label class="jb-text-secondary font-bold">Or Optional Image URL (https://...)</label>
+          <input id="bc-image-url" name="image_url" type="url" placeholder="https://example.com/promo-banner.jpg"
+            class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+        </div>
       </div>
       <div>
         <label class="jb-text-secondary font-bold">Message Text (HTML supported: &lt;b&gt;, &lt;i&gt;, &lt;code&gt;)</label>
@@ -503,6 +516,9 @@
 
     // Broadcast preview + Test + Confirm modal
     const bcImgInput = document.getElementById("bc-image-url");
+    const bcImgFile = document.getElementById("bc-image-file");
+    const bcImgName = document.getElementById("bc-image-filename");
+    const bcClearFile = document.getElementById("btn-bc-clear-file");
     const bcMsgInput = document.getElementById("bc-message-text");
     const bcPreviewImgWrap = document.getElementById("bc-preview-img-wrap");
     const bcPreviewImg = document.getElementById("bc-preview-img");
@@ -510,20 +526,39 @@
     const bcForm = document.getElementById("admin-broadcast-form");
     const bcBanner = document.getElementById("bc-result-banner");
     const bcModal = document.getElementById("bc-confirm-modal");
+    let localPreviewUrl = "";
 
     function updatePreview() {
+      const selectedFile = bcImgFile && bcImgFile.files && bcImgFile.files[0];
       const imgUrl = (bcImgInput && bcImgInput.value || "").trim();
-      if (imgUrl && imgUrl.startsWith("http")) {
-        bcPreviewImg.src = imgUrl;
+      if (selectedFile) {
+        if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+        localPreviewUrl = URL.createObjectURL(selectedFile);
+        bcPreviewImg.src = localPreviewUrl;
         bcPreviewImgWrap.classList.remove("hidden");
+        if (bcImgName) bcImgName.textContent = selectedFile.name;
+        if (bcClearFile) bcClearFile.classList.remove("hidden");
       } else {
-        bcPreviewImgWrap.classList.add("hidden");
+        if (bcImgName) bcImgName.textContent = "No file selected";
+        if (bcClearFile) bcClearFile.classList.add("hidden");
+        if (imgUrl && imgUrl.startsWith("http")) {
+          bcPreviewImg.src = imgUrl;
+          bcPreviewImgWrap.classList.remove("hidden");
+        } else {
+          bcPreviewImgWrap.classList.add("hidden");
+        }
       }
       const raw = (bcMsgInput && bcMsgInput.value) || "Type a message to preview it here...";
-      // Safe text preview (escapes scripts while showing basic formatting)
       bcPreviewBody.textContent = raw;
     }
     if (bcImgInput) bcImgInput.addEventListener("input", updatePreview);
+    if (bcImgFile) bcImgFile.addEventListener("change", updatePreview);
+    if (bcClearFile) {
+      bcClearFile.addEventListener("click", () => {
+        if (bcImgFile) bcImgFile.value = "";
+        updatePreview();
+      });
+    }
     if (bcMsgInput) bcMsgInput.addEventListener("input", updatePreview);
 
     async function sendBroadcast(mode) {
