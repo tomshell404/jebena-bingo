@@ -50,7 +50,11 @@ async def _fetch_receipt_bytes(
     clean_relay = (relay_url or "").strip().rstrip("/")
     if clean_relay:
         from urllib.parse import quote
-        relay_endpoint = f"{clean_relay}/fetch?url={quote(url, safe='')}"
+        sep = "&" if "?" in clean_relay else "?"
+        if clean_relay.lower().endswith(".php"):
+            relay_endpoint = f"{clean_relay}{sep}url={quote(url, safe='')}"
+        else:
+            relay_endpoint = f"{clean_relay}/fetch?url={quote(url, safe='')}"
         relay_headers = {"X-Relay-Secret": (relay_secret or "").strip()}
         try:
             async with httpx.AsyncClient(
