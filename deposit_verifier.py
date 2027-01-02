@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from config import settings
 from database import async_session_factory
 from models import Transaction, User
-from transactions_service import get_setting_float, get_setting_str
+from transactions_service import apply_deposit_bonus_if_eligible, get_setting_float, get_setting_str
 
 _ORIG_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
 _CHROME_UA = (
@@ -569,7 +569,9 @@ async def verify_and_record_deposit(
                 admin_note=verify_reason,
             )
             session.add(tx)
+            await session.flush()
             user.main_balance = round(user.main_balance + amount, 2)
+            dep_bonus = await apply_deposit_bonus_if_eligible(session, user, tx.id, amount)
 
             if user.referred_by and not user.referral_bonus_paid:
                 ref_res = await session.execute(

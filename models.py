@@ -36,10 +36,13 @@ class User(Base):
     main_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     withdrawable_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     bonus_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    bonus_wager_required: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    bonus_wagered: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     locked_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     referred_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True, index=True)
     referral_bonus_paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    broadcast_opt_out: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_banned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
@@ -132,3 +135,14 @@ class SystemSetting(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class SettingAuditLog(Base):
+    __tablename__ = "setting_audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    setting_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    old_value: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    new_value: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    admin_ip: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

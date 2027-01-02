@@ -72,7 +72,13 @@ DEFAULT_SETTINGS = {
     "receipt_relay_secret": "",
     "min_deposit": str(settings.MIN_DEPOSIT_ETB),
     "min_withdraw": str(settings.MIN_WITHDRAW_ETB),
-    "welcome_bonus": str(settings.WELCOME_BONUS_ETB),
+    "welcome_bonus": "25",
+    "welcome_bonus_enabled": "true",
+    "deposit_bonus_enabled": "true",
+    "deposit_bonus_pct": "50",
+    "deposit_bonus_max_etb": "500",
+    "deposit_bonus_min_deposit_etb": "20",
+    "bonus_wagering_multiplier": "1",
     "referral_bonus": str(settings.REFERRAL_BONUS_ETB),
     "withdraw_registered_phone_only": "true",
 }
@@ -90,9 +96,24 @@ async def init_db() -> None:
                 await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN password_hash VARCHAR(256)")
             if "withdrawable_balance" not in col_names:
                 await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN withdrawable_balance FLOAT NOT NULL DEFAULT 0.0")
+            if "bonus_wager_required" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN bonus_wager_required FLOAT NOT NULL DEFAULT 0.0")
+            if "bonus_wagered" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN bonus_wagered FLOAT NOT NULL DEFAULT 0.0")
+            if "broadcast_opt_out" not in col_names:
+                await conn.exec_driver_sql("ALTER TABLE users ADD COLUMN broadcast_opt_out BOOLEAN NOT NULL DEFAULT 0")
         else:
             await conn.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS withdrawable_balance DOUBLE PRECISION NOT NULL DEFAULT 0.0"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_wager_required DOUBLE PRECISION NOT NULL DEFAULT 0.0"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_wagered DOUBLE PRECISION NOT NULL DEFAULT 0.0"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS broadcast_opt_out BOOLEAN NOT NULL DEFAULT FALSE"
             )
 
     async with async_session_factory() as session:

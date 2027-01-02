@@ -2,105 +2,556 @@
 {% block title %}Settings & Broadcast{% endblock %}
 
 {% block content %}
-<div>
-  <h1 class="text-xl font-black jb-text">Settings & Broadcast</h1>
-  <p class="text-xs jb-text-muted">Configure commissions, bonuses, agent payment accounts, and send Telegram broadcasts</p>
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-black jb-text">Settings &amp; Broadcast</h1>
+    <p class="text-xs jb-text-muted">Configure bonuses, payment accounts, receipt verification, security, and announcements</p>
+  </div>
+  <div id="settings-unsaved-badge" class="hidden jb-badge-pending px-3 py-1 rounded-full text-xs font-bold">
+    ● Unsaved changes
+  </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-  <section class="jb-card rounded-2xl p-5">
-    <h2 class="text-sm font-bold jb-text-secondary mb-4">Platform Settings & Agent Accounts</h2>
-    <form method="post" action="/admin/settings" class="space-y-3 text-xs">
-      <div class="grid grid-cols-3 gap-2.5">
+<!-- Tab Bar -->
+<div class="jb-card rounded-2xl p-1.5 flex flex-wrap gap-1 text-xs font-bold" role="tablist" aria-label="Settings sections">
+  <button type="button" data-stab="bonuses" data-active="true" class="stab-btn jb-segmented-btn px-3.5 py-2 rounded-xl flex items-center gap-1.5">
+    <span>🎁</span><span>Bonuses &amp; Commission</span>
+  </button>
+  <button type="button" data-stab="payments" data-active="false" class="stab-btn jb-segmented-btn px-3.5 py-2 rounded-xl flex items-center gap-1.5">
+    <span>💳</span><span>Payment Accounts</span>
+  </button>
+  <button type="button" data-stab="receipts" data-active="false" class="stab-btn jb-segmented-btn px-3.5 py-2 rounded-xl flex items-center gap-1.5">
+    <span>🧾</span><span>Receipt Verification</span>
+  </button>
+  <button type="button" data-stab="security" data-active="false" class="stab-btn jb-segmented-btn px-3.5 py-2 rounded-xl flex items-center gap-1.5">
+    <span>🛡️</span><span>Security &amp; Audit</span>
+  </button>
+  <button type="button" data-stab="broadcast" data-active="false" class="stab-btn jb-segmented-btn px-3.5 py-2 rounded-xl flex items-center gap-1.5">
+    <span>📢</span><span>Broadcast</span>
+  </button>
+</div>
+
+<!-- Status Feedback Banner -->
+<div id="settings-status-banner" class="hidden text-xs font-bold px-4 py-2.5 rounded-xl"></div>
+
+<!-- Main Settings Form (Bonuses, Payments, Receipts, Security) -->
+<form id="admin-settings-form" method="post" action="/admin/settings" class="space-y-5">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+
+  <!-- TAB 1: BONUSES & COMMISSION -->
+  <section data-spanel="bonuses" class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+    <!-- House Commission & Referral -->
+    <div class="jb-card rounded-2xl p-5 space-y-4">
+      <div class="flex items-center gap-2 border-b pb-3" style="border-color: var(--jb-border-subtle);">
+        <span class="text-base">🏛️</span>
         <div>
-          <label class="jb-text-muted font-semibold">Commission (%)</label>
-          <input name="house_commission_pct" value="{{ sys_settings.get('house_commission_pct', '15') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg tabular-nums" />
-        </div>
-        <div>
-          <label class="jb-text-muted font-semibold">Welcome Bonus</label>
-          <input name="welcome_bonus" value="{{ sys_settings.get('welcome_bonus', '20') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg tabular-nums" />
-        </div>
-        <div>
-          <label class="jb-text-muted font-semibold">Referral Bonus</label>
-          <input name="referral_bonus" value="{{ sys_settings.get('referral_bonus', '25') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg tabular-nums" />
+          <h2 class="text-sm font-black jb-text">Commission &amp; Referral</h2>
+          <p class="text-[11px] jb-text-muted">Applies to new rounds and new referral rewards</p>
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
+      <div>
+        <label class="jb-text-secondary font-bold flex items-center justify-between">
+          <span>House Commission</span><span class="jb-text-muted font-mono">%</span>
+        </label>
+        <input type="number" step="0.1" min="0" max="50" name="house_commission_pct"
+          value="{{ sys_settings.get('house_commission_pct', '15') }}"
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        <p class="text-[11px] jb-text-muted mt-1">Percentage deducted from each round's total pool (0–50%).</p>
+      </div>
+
+      <div>
+        <label class="jb-text-secondary font-bold flex items-center justify-between">
+          <span>Referral Bonus</span><span class="jb-text-muted font-mono">ETB</span>
+        </label>
+        <input type="number" step="1" min="0" max="10000" name="referral_bonus"
+          value="{{ sys_settings.get('referral_bonus', '25') }}"
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        <p class="text-[11px] jb-text-muted mt-1">Credited to referrer's Play Bonus when an invited friend's first deposit is verified.</p>
+      </div>
+
+      <div>
+        <label class="jb-text-secondary font-bold flex items-center justify-between">
+          <span>Bonus Wagering Requirement</span><span class="jb-text-muted font-mono">x (Multiplier)</span>
+        </label>
+        <input type="number" step="0.5" min="0" max="50" name="bonus_wagering_multiplier"
+          value="{{ sys_settings.get('bonus_wagering_multiplier', '1') }}"
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        <p class="text-[11px] jb-text-muted mt-1">How many times new bonus money must be wagered before unlocking to withdrawable balance (e.g. 1x).</p>
+      </div>
+    </div>
+
+    <!-- Welcome & Deposit Bonuses -->
+    <div class="jb-card rounded-2xl p-5 space-y-4">
+      <div class="flex items-center gap-2 border-b pb-3" style="border-color: var(--jb-border-subtle);">
+        <span class="text-base">🎁</span>
         <div>
-          <label class="jb-text-muted font-semibold">Telebirr Number</label>
-          <input name="telebirr_number" value="{{ sys_settings.get('telebirr_number', '') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
-        </div>
-        <div>
-          <label class="jb-text-muted font-semibold">Telebirr Name</label>
-          <input name="telebirr_name" value="{{ sys_settings.get('telebirr_name', '') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+          <h2 class="text-sm font-black jb-text">Welcome &amp; Deposit Bonuses</h2>
+          <p class="text-[11px] jb-text-muted">Changes apply to new registrations and new verified deposits only</p>
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="jb-card-inset rounded-xl p-3.5 space-y-2.5">
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div class="font-bold jb-text">Welcome Bonus</div>
+            <div class="text-[11px] jb-text-muted">Awarded once per user and once per phone number</div>
+          </div>
+          <input type="checkbox" name="welcome_bonus_enabled" value="true"
+            {% if sys_settings.get('welcome_bonus_enabled', 'true') == 'true' %}checked{% endif %}
+            class="w-4 h-4 accent-emerald-500 shrink-0" />
+        </label>
+        <div>
+          <label class="jb-text-muted font-semibold">Amount (ETB)</label>
+          <input type="number" step="1" min="0" max="10000" name="welcome_bonus"
+            value="{{ sys_settings.get('welcome_bonus', '25') }}"
+            class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        </div>
+      </div>
+
+      <div class="jb-card-inset rounded-xl p-3.5 space-y-2.5">
+        <label class="flex items-center justify-between gap-3 cursor-pointer">
+          <div>
+            <div class="font-bold jb-text">Deposit Bonus</div>
+            <div class="text-[11px] jb-text-muted">Applied once per verified deposit transaction</div>
+          </div>
+          <input type="checkbox" name="deposit_bonus_enabled" value="true"
+            {% if sys_settings.get('deposit_bonus_enabled', 'true') == 'true' %}checked{% endif %}
+            class="w-4 h-4 accent-emerald-500 shrink-0" />
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="jb-text-muted font-semibold">Bonus (%)</label>
+            <input type="number" step="1" min="0" max="500" name="deposit_bonus_pct"
+              value="{{ sys_settings.get('deposit_bonus_pct', '50') }}"
+              class="jb-input w-full mt-1 px-2.5 py-2 rounded-xl" />
+          </div>
+          <div>
+            <label class="jb-text-muted font-semibold">Max Bonus (ETB)</label>
+            <input type="number" step="1" min="0" max="100000" name="deposit_bonus_max_etb"
+              value="{{ sys_settings.get('deposit_bonus_max_etb', '500') }}"
+              class="jb-input w-full mt-1 px-2.5 py-2 rounded-xl" />
+          </div>
+          <div>
+            <label class="jb-text-muted font-semibold">Min Deposit (ETB)</label>
+            <input type="number" step="1" min="1" max="100000" name="deposit_bonus_min_deposit_etb"
+              value="{{ sys_settings.get('deposit_bonus_min_deposit_etb', '20') }}"
+              class="jb-input w-full mt-1 px-2.5 py-2 rounded-xl" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: PAYMENT ACCOUNTS -->
+  <section data-spanel="payments" class="hidden jb-card rounded-2xl p-5 space-y-4 text-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style="border-color: var(--jb-border-subtle);">
+      <div class="flex items-center gap-2">
+        <span class="text-base">💳</span>
+        <div>
+          <h2 class="text-sm font-black jb-text">Agent Payment Accounts</h2>
+          <p class="text-[11px] jb-text-muted">Shown to players on Deposit and matched during receipt verification</p>
+        </div>
+      </div>
+      <span class="jb-badge-pending px-2.5 py-1 rounded-full text-[10px] font-bold">🔐 Requires Admin Password</span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="jb-card-inset rounded-xl p-4 space-y-3">
+        <div class="font-black jb-text-info">📱 TeleBirr</div>
+        <div>
+          <label class="jb-text-muted font-semibold">TeleBirr Number</label>
+          <input name="telebirr_number" data-sensitive="true" required value="{{ sys_settings.get('telebirr_number', '0963236404') }}" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+        </div>
+        <div>
+          <label class="jb-text-muted font-semibold">TeleBirr Account Name</label>
+          <input name="telebirr_name" data-sensitive="true" required value="{{ sys_settings.get('telebirr_name', 'Feraol') }}" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+        </div>
+      </div>
+
+      <div class="jb-card-inset rounded-xl p-4 space-y-3">
+        <div class="font-black jb-text-accent">🏦 CBE Birr</div>
         <div>
           <label class="jb-text-muted font-semibold">CBE Birr Number</label>
-          <input name="cbe_birr_number" value="{{ sys_settings.get('cbe_birr_number', '') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+          <input name="cbe_birr_number" data-sensitive="true" required value="{{ sys_settings.get('cbe_birr_number', '0912616604') }}" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
         </div>
         <div>
-          <label class="jb-text-muted font-semibold">CBE Birr Name</label>
-          <input name="cbe_birr_name" value="{{ sys_settings.get('cbe_birr_name', '') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+          <label class="jb-text-muted font-semibold">CBE Birr Account Name</label>
+          <input name="cbe_birr_name" data-sensitive="true" required value="{{ sys_settings.get('cbe_birr_name', 'Firaol') }}" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="jb-card-inset rounded-xl p-4 space-y-3">
+        <div class="font-black jb-text-gold">🏛️ CBE Bank (Legacy)</div>
         <div>
           <label class="jb-text-muted font-semibold">CBE Bank Account</label>
-          <input name="cbe_account" value="{{ sys_settings.get('cbe_account', '') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+          <input name="cbe_account" data-sensitive="true" required value="{{ sys_settings.get('cbe_account', '1000123456789') }}" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
         </div>
         <div>
           <label class="jb-text-muted font-semibold">CBE Account Name</label>
-          <input name="cbe_name" value="{{ sys_settings.get('cbe_name', '') }}" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
+          <input name="cbe_name" data-sensitive="true" required value="{{ sys_settings.get('cbe_name', 'Jebena Bingo PLC') }}" class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
         </div>
       </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        <div>
-          <label class="jb-text-muted font-semibold">TeleBirr Receipt Domain</label>
-          <input name="telebirr_receipt_base_url" value="{{ sys_settings.get('telebirr_receipt_base_url', 'https://transactioninfo.ethiotelecom.et') }}" placeholder="https://transactioninfo.ethiotelecom.et" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
-        </div>
-        <div>
-          <label class="jb-text-muted font-semibold">CBE Birr Receipt Domain</label>
-          <input name="cbebirr_receipt_base_url" value="{{ sys_settings.get('cbebirr_receipt_base_url', 'https://cbepay1.cbe.com.et') }}" placeholder="https://cbepay1.cbe.com.et" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        <div>
-          <label class="jb-text-muted font-semibold">Ethiopian Receipt API / Relay URL</label>
-          <input name="receipt_relay_url" value="{{ sys_settings.get('receipt_relay_url', '') }}" placeholder="https://tibebstack.com.et/verify_receipt.php" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
-        </div>
-        <div>
-          <label class="jb-text-muted font-semibold">Receipt Relay Secret</label>
-          <input name="receipt_relay_secret" value="{{ sys_settings.get('receipt_relay_secret', '') }}" placeholder="Optional secret key" class="jb-input w-full mt-1 px-2.5 py-2 rounded-lg" />
-        </div>
-      </div>
-
-      <label class="jb-card-inset rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 cursor-pointer">
-        <div>
-          <div class="font-bold jb-text">Withdraw to Registered Phone Only (Security)</div>
-          <div class="text-[11px] jb-text-muted">When enabled, users can only withdraw to the phone number they registered with. Disable to allow editing the withdrawal number.</div>
-        </div>
-        <input type="checkbox" name="withdraw_registered_phone_only" value="true"
-          {% if sys_settings.get('withdraw_registered_phone_only', 'true') == 'true' %}checked{% endif %}
-          class="w-4 h-4 accent-emerald-500 shrink-0" />
-      </label>
-
-      <button type="submit" class="jb-btn-primary px-5 py-2 rounded-xl">Save Settings</button>
-    </form>
+    </div>
   </section>
 
-  <section class="jb-card rounded-2xl p-5">
-    <h2 class="text-sm font-bold jb-text-secondary mb-4">Telegram Broadcast</h2>
-    <form method="post" action="/admin/broadcast" class="space-y-3 text-xs">
-      <textarea name="message_text" rows="6" placeholder="Write announcement (supports HTML like <b>bold</b>)..." required class="jb-input w-full px-3 py-2 rounded-xl"></textarea>
-      <button type="submit" class="jb-btn-info px-5 py-2 rounded-xl">Send Broadcast to All Users</button>
-    </form>
+  <!-- TAB 3: RECEIPT VERIFICATION -->
+  <section data-spanel="receipts" class="hidden jb-card rounded-2xl p-5 space-y-4 text-xs">
+    <div class="flex items-center gap-2 border-b pb-3" style="border-color: var(--jb-border-subtle);">
+      <span class="text-base">🧾</span>
+      <div>
+        <h2 class="text-sm font-black jb-text">Receipt Portal &amp; Ethiopian Relay</h2>
+        <p class="text-[11px] jb-text-muted">Official receipt URLs and your Plesk / Ethiopian verification API</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label class="jb-text-secondary font-bold">TeleBirr Receipt Domain</label>
+        <input name="telebirr_receipt_base_url" required value="{{ sys_settings.get('telebirr_receipt_base_url', 'https://transactioninfo.ethiotelecom.et') }}" placeholder="https://transactioninfo.ethiotelecom.et" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+        <p class="text-[11px] jb-text-muted mt-1">Only receipt links matching this host are accepted for TeleBirr.</p>
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold">CBE Birr Receipt Domain</label>
+        <input name="cbebirr_receipt_base_url" required value="{{ sys_settings.get('cbebirr_receipt_base_url', 'https://cbepay1.cbe.com.et') }}" placeholder="https://cbepay1.cbe.com.et" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+        <p class="text-[11px] jb-text-muted mt-1">Only receipt links matching this host are accepted for CBE Birr.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label class="jb-text-secondary font-bold">Ethiopian Receipt API / Relay URL</label>
+        <input name="receipt_relay_url" value="{{ sys_settings.get('receipt_relay_url', '') }}" placeholder="https://tibebstack.com.et/verify_receipt.php" class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+        <p class="text-[11px] jb-text-muted mt-1">Optional Ethiopian server endpoint (e.g. Plesk PHP API) used by Render to reach Ethio Telecom.</p>
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold flex items-center justify-between">
+          <span>Receipt Relay Secret</span>
+          {% if has_relay_secret %}
+            <span class="jb-badge-success px-2 py-0.5 rounded-full text-[10px]">Configured (Masked)</span>
+          {% else %}
+            <span class="jb-badge-neutral px-2 py-0.5 rounded-full text-[10px]">Not Set</span>
+          {% endif %}
+        </label>
+        <input type="password" name="receipt_relay_secret" data-sensitive="true"
+          value="{{ '••••••••' if has_relay_secret else '' }}"
+          placeholder="Enter new secret (min 8 chars)"
+          autocomplete="new-password"
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+        <div class="flex items-center justify-between mt-1">
+          <span class="text-[11px] jb-text-muted">Stored secret is never sent back to the browser. Changing requires admin password.</span>
+          {% if has_relay_secret %}
+            <label class="inline-flex items-center gap-1 text-[11px] jb-text-danger cursor-pointer shrink-0 ml-2">
+              <input type="checkbox" name="clear_relay_secret" value="true" data-sensitive="true" class="accent-rose-500" />
+              <span>Clear</span>
+            </label>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <label class="jb-card-inset rounded-xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer">
+      <div>
+        <div class="font-bold jb-text">Withdraw to Registered Phone Only (Security)</div>
+        <div class="text-[11px] jb-text-muted">When enabled, users can only withdraw winnings to the phone number they registered with.</div>
+      </div>
+      <input type="checkbox" name="withdraw_registered_phone_only" value="true"
+        {% if sys_settings.get('withdraw_registered_phone_only', 'true') == 'true' %}checked{% endif %}
+        class="w-4 h-4 accent-emerald-500 shrink-0" />
+    </label>
   </section>
+
+  <!-- TAB 4: SECURITY & AUDIT LOG -->
+  <section data-spanel="security" class="hidden space-y-5 text-xs">
+    <div class="jb-card rounded-2xl p-5 space-y-3">
+      <div class="flex items-center gap-2 border-b pb-3" style="border-color: var(--jb-border-subtle);">
+        <span class="text-base">🔐</span>
+        <div>
+          <h2 class="text-sm font-black jb-text">Password Confirmation</h2>
+          <p class="text-[11px] jb-text-muted">Required whenever modifying Payment Accounts or the Receipt Relay Secret</p>
+        </div>
+      </div>
+      <div class="max-w-md">
+        <label class="jb-text-secondary font-bold">Current Admin Password</label>
+        <input id="settings-confirm-password" type="password" name="confirm_password" autocomplete="current-password"
+          placeholder="Enter admin password to authorize sensitive changes"
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl" />
+      </div>
+    </div>
+
+    <div class="jb-card rounded-2xl p-5 space-y-3 overflow-x-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-black jb-text">Setting Change Audit Log (Last 25)</h2>
+        <span class="text-[11px] jb-text-muted">Secrets are redacted automatically</span>
+      </div>
+      {% if audit_logs %}
+        <table class="jb-table w-full text-left text-xs">
+          <thead>
+            <tr>
+              <th class="py-2 pr-3">Time (UTC)</th>
+              <th class="pr-3">Setting</th>
+              <th class="pr-3">Old Value</th>
+              <th class="pr-3">New Value</th>
+              <th>Admin IP</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in audit_logs %}
+              <tr>
+                <td class="py-2 pr-3 font-mono jb-text-muted whitespace-nowrap">{{ log.created_at.strftime('%Y-%m-%d %H:%M') if log.created_at else '' }}</td>
+                <td class="pr-3 font-bold jb-text">{{ log.setting_key }}</td>
+                <td class="pr-3 font-mono jb-text-muted max-w-[160px] truncate">{{ log.old_value or '—' }}</td>
+                <td class="pr-3 font-mono jb-text-accent max-w-[160px] truncate">{{ log.new_value or '—' }}</td>
+                <td class="font-mono jb-text-secondary">{{ log.admin_ip }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="text-xs jb-text-muted py-4 text-center">No setting changes recorded yet.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Sticky Save Bar (visible on Settings tabs) -->
+  <div id="settings-save-bar" class="jb-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 sticky bottom-3 z-20 shadow-lg">
+    <div class="flex items-center gap-2 text-xs">
+      <span id="settings-dirty-text" class="jb-text-muted font-semibold">All settings up to date.</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <input id="quick-confirm-pw" type="password" placeholder="Admin password (if sensitive)"
+        class="jb-input px-3 py-2 rounded-xl text-xs w-52 hidden" />
+      <button id="btn-save-settings" type="submit" class="jb-btn-primary px-6 py-2.5 rounded-xl text-xs font-black">
+        💾 Save Settings
+      </button>
+    </div>
+  </div>
+</form>
+
+<!-- TAB 5: BROADCAST -->
+<section data-spanel="broadcast" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
+  <div class="lg:col-span-7 jb-card rounded-2xl p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style="border-color: var(--jb-border-subtle);">
+      <div class="flex items-center gap-2">
+        <span class="text-base">📢</span>
+        <div>
+          <h2 class="text-sm font-black jb-text">Telegram Broadcast</h2>
+          <p class="text-[11px] jb-text-muted">Rate-limited delivery (~20 msg/s) respecting user opt-outs</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="jb-pill-info px-2.5 py-1 rounded-full font-bold tabular-nums">Eligible: {{ eligible_broadcast_count }}</span>
+        <span class="jb-badge-neutral px-2.5 py-1 rounded-full font-bold tabular-nums">Opted-out: {{ opted_out_count }}</span>
+      </div>
+    </div>
+
+    <form id="admin-broadcast-form" method="post" action="/admin/broadcast" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+      <input type="hidden" id="bc-mode" name="mode" value="all" />
+      <div>
+        <label class="jb-text-secondary font-bold">Optional Image URL (https://...)</label>
+        <input id="bc-image-url" name="image_url" type="url" placeholder="https://example.com/promo-banner.jpg"
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl font-mono" />
+      </div>
+      <div>
+        <label class="jb-text-secondary font-bold">Message Text (HTML supported: &lt;b&gt;, &lt;i&gt;, &lt;code&gt;)</label>
+        <textarea id="bc-message-text" name="message_text" rows="6" required
+          placeholder="Write announcement..."
+          class="jb-input w-full mt-1 px-3 py-2 rounded-xl"></textarea>
+      </div>
+
+      <div id="bc-result-banner" class="hidden rounded-xl px-3.5 py-2.5 font-bold"></div>
+
+      <div class="flex flex-wrap items-center gap-2.5 pt-1">
+        <button type="button" id="btn-bc-test" class="jb-btn-secondary px-4 py-2.5 rounded-xl font-bold">
+          🧪 Send Test to Me
+        </button>
+        <button type="button" id="btn-bc-send-all" class="jb-btn-info px-5 py-2.5 rounded-xl font-black">
+          🚀 Send to {{ eligible_broadcast_count }} Users
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Live Message Preview -->
+  <div class="lg:col-span-5 jb-card rounded-2xl p-5 space-y-3">
+    <h3 class="text-sm font-black jb-text-secondary">Live Telegram Preview</h3>
+    <div class="jb-card-inset rounded-2xl p-4 space-y-2.5 min-h-[180px]">
+      <div id="bc-preview-img-wrap" class="hidden rounded-xl overflow-hidden border" style="border-color: var(--jb-border-subtle);">
+        <img id="bc-preview-img" src="" alt="Broadcast preview" class="w-full max-h-48 object-cover" />
+      </div>
+      <div id="bc-preview-body" class="text-xs jb-text leading-relaxed whitespace-pre-wrap">Type a message to preview it here...</div>
+      <div class="text-[10px] jb-text-muted pt-1 border-t" style="border-color: var(--jb-border-subtle);">
+        Users can opt out anytime via <code>/notifications</code> or Profile.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Broadcast Confirmation Modal -->
+<div id="bc-confirm-modal" class="hidden fixed inset-0 z-50 jb-modal-backdrop flex items-center justify-center p-4">
+  <div class="jb-modal-panel w-full max-w-sm rounded-2xl p-5 space-y-3 text-xs">
+    <h3 class="text-sm font-black jb-text-gold">⚠️ Confirm Broadcast</h3>
+    <p class="jb-text-secondary leading-relaxed">
+      Send this message to <b>{{ eligible_broadcast_count }}</b> eligible Telegram users?
+      ({{ opted_out_count }} opted-out users will be skipped.)
+    </p>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" id="btn-bc-cancel" class="jb-btn-secondary px-4 py-2 rounded-xl font-bold">Cancel</button>
+      <button type="button" id="btn-bc-confirm" class="jb-btn-primary px-4 py-2 rounded-xl font-black">Confirm &amp; Send</button>
+    </div>
+  </div>
 </div>
+
+<script>
+  (function () {
+    const tabBtns = document.querySelectorAll(".stab-btn");
+    const panels = document.querySelectorAll("[data-spanel]");
+    const saveBar = document.getElementById("settings-save-bar");
+
+    function switchTab(name) {
+      tabBtns.forEach((b) => b.setAttribute("data-active", String(b.dataset.stab === name)));
+      panels.forEach((p) => p.classList.toggle("hidden", p.dataset.spanel !== name));
+      if (saveBar) saveBar.classList.toggle("hidden", name === "broadcast");
+    }
+    tabBtns.forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.stab)));
+
+    // Track unsaved changes & sensitive password prompt
+    const form = document.getElementById("admin-settings-form");
+    const unsavedBadge = document.getElementById("settings-unsaved-badge");
+    const dirtyText = document.getElementById("settings-dirty-text");
+    const quickPw = document.getElementById("quick-confirm-pw");
+    const mainPw = document.getElementById("settings-confirm-password");
+    const saveBtn = document.getElementById("btn-save-settings");
+    const banner = document.getElementById("settings-status-banner");
+
+    let isDirty = false;
+    let sensitiveDirty = false;
+
+    if (form) {
+      form.addEventListener("input", (e) => {
+        if (e.target === quickPw || e.target === mainPw) return;
+        isDirty = true;
+        if (e.target.dataset.sensitive === "true") sensitiveDirty = true;
+        if (unsavedBadge) unsavedBadge.classList.remove("hidden");
+        if (dirtyText) {
+          dirtyText.textContent = sensitiveDirty
+            ? "Unsaved sensitive changes — admin password required to save."
+            : "You have unsaved changes.";
+        }
+        if (quickPw && sensitiveDirty) quickPw.classList.remove("hidden");
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (quickPw && !quickPw.classList.contains("hidden") && quickPw.value && mainPw && !mainPw.value) {
+          mainPw.value = quickPw.value;
+        }
+        const origText = saveBtn.textContent;
+        saveBtn.disabled = true;
+        saveBtn.textContent = "⏳ Saving...";
+        if (banner) banner.classList.add("hidden");
+
+        try {
+          const res = await fetch("/admin/settings", {
+            method: "POST",
+            headers: { "Accept": "application/json" },
+            body: new FormData(form),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            banner.textContent = "❌ " + (data.detail || "Failed to save settings.");
+            banner.className = "jb-alert-error text-xs font-bold px-4 py-2.5 rounded-xl";
+            banner.classList.remove("hidden");
+            return;
+          }
+          isDirty = false;
+          sensitiveDirty = false;
+          if (unsavedBadge) unsavedBadge.classList.add("hidden");
+          if (quickPw) { quickPw.value = ""; quickPw.classList.add("hidden"); }
+          if (mainPw) mainPw.value = "";
+          if (dirtyText) dirtyText.textContent = "All settings saved.";
+          banner.textContent = "✅ " + (data.message || "Settings saved.");
+          banner.className = "jb-alert-success text-xs font-bold px-4 py-2.5 rounded-xl";
+          banner.classList.remove("hidden");
+        } catch (_err) {
+          banner.textContent = "❌ Network error while saving settings.";
+          banner.className = "jb-alert-error text-xs font-bold px-4 py-2.5 rounded-xl";
+          banner.classList.remove("hidden");
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = origText;
+        }
+      });
+    }
+
+    // Broadcast preview + Test + Confirm modal
+    const bcImgInput = document.getElementById("bc-image-url");
+    const bcMsgInput = document.getElementById("bc-message-text");
+    const bcPreviewImgWrap = document.getElementById("bc-preview-img-wrap");
+    const bcPreviewImg = document.getElementById("bc-preview-img");
+    const bcPreviewBody = document.getElementById("bc-preview-body");
+    const bcForm = document.getElementById("admin-broadcast-form");
+    const bcBanner = document.getElementById("bc-result-banner");
+    const bcModal = document.getElementById("bc-confirm-modal");
+
+    function updatePreview() {
+      const imgUrl = (bcImgInput && bcImgInput.value || "").trim();
+      if (imgUrl && imgUrl.startsWith("http")) {
+        bcPreviewImg.src = imgUrl;
+        bcPreviewImgWrap.classList.remove("hidden");
+      } else {
+        bcPreviewImgWrap.classList.add("hidden");
+      }
+      const raw = (bcMsgInput && bcMsgInput.value) || "Type a message to preview it here...";
+      // Safe text preview (escapes scripts while showing basic formatting)
+      bcPreviewBody.textContent = raw;
+    }
+    if (bcImgInput) bcImgInput.addEventListener("input", updatePreview);
+    if (bcMsgInput) bcMsgInput.addEventListener("input", updatePreview);
+
+    async function sendBroadcast(mode) {
+      document.getElementById("bc-mode").value = mode;
+      const btn = mode === "test" ? document.getElementById("btn-bc-test") : document.getElementById("btn-bc-confirm");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Sending...";
+      bcBanner.classList.add("hidden");
+      try {
+        const res = await fetch("/admin/broadcast", {
+          method: "POST",
+          headers: { "Accept": "application/json" },
+          body: new FormData(bcForm),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          bcBanner.textContent = "❌ " + (data.detail || "Broadcast failed.");
+          bcBanner.className = "jb-alert-error rounded-xl px-3.5 py-2.5 font-bold";
+          bcBanner.classList.remove("hidden");
+          return;
+        }
+        bcBanner.textContent = "✅ " + data.message;
+        bcBanner.className = "jb-alert-success rounded-xl px-3.5 py-2.5 font-bold";
+        bcBanner.classList.remove("hidden");
+      } catch (_err) {
+        bcBanner.textContent = "❌ Network error sending broadcast.";
+        bcBanner.className = "jb-alert-error rounded-xl px-3.5 py-2.5 font-bold";
+        bcBanner.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+        if (bcModal) bcModal.classList.add("hidden");
+      }
+    }
+
+    const testBtn = document.getElementById("btn-bc-test");
+    const sendAllBtn = document.getElementById("btn-bc-send-all");
+    const cancelBtn = document.getElementById("btn-bc-cancel");
+    const confirmBtn = document.getElementById("btn-bc-confirm");
+    if (testBtn) testBtn.addEventListener("click", () => sendBroadcast("test"));
+    if (sendAllBtn) sendAllBtn.addEventListener("click", () => bcModal.classList.remove("hidden"));
+    if (cancelBtn) cancelBtn.addEventListener("click", () => bcModal.classList.add("hidden"));
+    if (confirmBtn) confirmBtn.addEventListener("click", () => sendBroadcast("all"));
+  })();
+</script>
 {% endblock %}

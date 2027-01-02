@@ -200,6 +200,26 @@ class BingoRoom:
                 user.bonus_balance = round(user.bonus_balance - paid_bonus, 2)
                 user.main_balance = round(user.main_balance - paid_main, 2)
                 user.withdrawable_balance = round(min(user.withdrawable_balance, user.main_balance), 2)
+                user.bonus_wagered = round(user.bonus_wagered + float(self.stake), 2)
+
+                # If wagering requirement is satisfied, unlock remaining bonus into withdrawable main balance
+                if user.bonus_balance > 0 and user.bonus_wagered >= user.bonus_wager_required:
+                    unlocked = round(user.bonus_balance, 2)
+                    user.main_balance = round(user.main_balance + unlocked, 2)
+                    user.withdrawable_balance = round(user.withdrawable_balance + unlocked, 2)
+                    user.bonus_balance = 0.0
+                    user.bonus_wager_required = 0.0
+                    user.bonus_wagered = 0.0
+                    session.add(
+                        Transaction(
+                            user_id=user.id,
+                            type="bonus_unlocked",
+                            amount=unlocked,
+                            balance_type="main",
+                            status="completed",
+                            reference_id=f"wager_done_round_{self.round_id}",
+                        )
+                    )
 
                 grid = generate_bingo_card()
                 game_card = GameCard(

@@ -20,26 +20,52 @@
   <link rel="stylesheet" href="/static/theme.css?v=15" />
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
-  <!-- Sidebar -->
-  <aside class="jb-sidebar w-full md:w-64 border-b md:border-b-0 md:border-r flex flex-col justify-between shrink-0">
+  <!-- Mobile Top Header (prevents cut-off logo & toggles drawer) -->
+  <header class="md:hidden jb-sidebar px-4 py-3 border-b flex items-center justify-between gap-2 sticky top-0 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button type="button" id="btn-mobile-nav" aria-label="Open menu" aria-expanded="false"
+        class="jb-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shrink-0">
+        ☰
+      </button>
+      <div class="min-w-0">
+        <div class="text-sm font-black jb-brand-title truncate">ጀበና ቢንጎ</div>
+        <div class="text-[9px] tracking-[0.18em] jb-text-muted font-bold">ADMIN PANEL</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button type="button" data-theme-toggle class="jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center text-xs" aria-label="Toggle color theme">
+        <span class="jb-icon-sun" aria-hidden="true">☀️</span>
+        <span class="jb-icon-moon" aria-hidden="true">🌙</span>
+      </button>
+      <a href="/app" target="_blank" class="jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+        Mini App ↗
+      </a>
+    </div>
+  </header>
+
+  <!-- Mobile Backdrop -->
+  <div id="admin-nav-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"></div>
+
+  <!-- Collapsible Sidebar -->
+  <aside id="admin-sidebar"
+    class="jb-sidebar fixed md:static inset-y-0 left-0 z-50 w-64 border-r flex flex-col justify-between shrink-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
     <div>
       <div class="p-4 flex items-center justify-between gap-2" style="border-bottom: 1px solid var(--jb-border-subtle);">
-        <div>
-          <div class="text-base font-black jb-brand-title">ጀበና ቢንጎ</div>
+        <div class="min-w-0">
+          <div class="text-base font-black jb-brand-title truncate">ጀበና ቢንጎ</div>
           <div class="text-[10px] tracking-[0.2em] jb-text-muted font-bold">ADMIN PANEL</div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <button type="button" data-theme-toggle class="jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center text-xs md:hidden" aria-label="Toggle color theme">
-            <span class="jb-icon-sun" aria-hidden="true">☀️</span>
-            <span class="jb-icon-moon" aria-hidden="true">🌙</span>
-          </button>
-          <a href="/app" target="_blank" class="jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <a href="/app" target="_blank" class="hidden md:inline-flex jb-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
             Mini App ↗
           </a>
+          <button type="button" id="btn-close-nav" aria-label="Close menu" class="md:hidden jb-btn-secondary w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black">
+            ✕
+          </button>
         </div>
       </div>
 
-      <nav class="p-3 flex md:flex-col gap-1 overflow-x-auto text-xs font-bold">
+      <nav class="p-3 flex flex-col gap-1 text-xs font-bold">
         <a href="/admin" data-active="{{ 'true' if active_tab == 'overview' else 'false' }}" class="jb-sidebar-link px-3 py-2.5 rounded-xl flex items-center gap-2.5 whitespace-nowrap">
           <span>📊</span><span>Overview</span>
         </a>
@@ -64,7 +90,7 @@
       </nav>
     </div>
 
-    <div class="hidden md:block p-4 space-y-3" style="border-top: 1px solid var(--jb-border-subtle);">
+    <div class="p-4 space-y-3" style="border-top: 1px solid var(--jb-border-subtle);">
       <div>
         <div class="text-[10px] uppercase tracking-wider jb-text-muted font-bold mb-1.5">Appearance</div>
         <div class="jb-segmented grid grid-cols-3 rounded-xl p-0.5 text-[10px] font-bold" role="group" aria-label="Color theme">
@@ -79,9 +105,9 @@
     </div>
   </aside>
 
-  <!-- Main Content -->
-  <main class="flex-1 p-4 md:p-8 overflow-y-auto">
-    <div class="max-w-6xl mx-auto space-y-6">
+  <!-- Main Content (Full Width) -->
+  <main class="flex-1 min-w-0 p-4 md:p-6 lg:p-8 overflow-y-auto">
+    <div class="w-full max-w-7xl mx-auto space-y-6">
       {% if flash %}
         <div class="jb-alert-success text-sm px-4 py-2.5 rounded-xl font-semibold">
           {{ flash }}
@@ -93,5 +119,22 @@
   </main>
 
   <script src="/static/theme.js?v=15"></script>
+  <script>
+    (function () {
+      const sidebar = document.getElementById("admin-sidebar");
+      const backdrop = document.getElementById("admin-nav-backdrop");
+      const openBtn = document.getElementById("btn-mobile-nav");
+      const closeBtn = document.getElementById("btn-close-nav");
+      function setOpen(open) {
+        if (!sidebar || !backdrop) return;
+        sidebar.classList.toggle("-translate-x-full", !open);
+        backdrop.classList.toggle("hidden", !open);
+        if (openBtn) openBtn.setAttribute("aria-expanded", String(open));
+      }
+      if (openBtn) openBtn.addEventListener("click", () => setOpen(true));
+      if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false));
+      if (backdrop) backdrop.addEventListener("click", () => setOpen(false));
+    })();
+  </script>
 </body>
 </html>

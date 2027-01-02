@@ -24,6 +24,7 @@ from deposit_verifier import verify_and_record_deposit
 from i18n import all_button_texts, t
 from models import PromoCode, PromoRedemption, Transaction, User
 from transactions_service import (
+    award_welcome_bonus_if_eligible,
     get_setting_float,
     get_setting_str,
     process_transaction_decision,
@@ -243,29 +244,7 @@ async def handle_contact(message: Message) -> None:
         lang = user.language
 
         if is_first_verification:
-            already_awarded = await session.scalar(
-                select(Transaction).where(
-                    Transaction.user_id == user.id,
-                    Transaction.type == "welcome_bonus",
-                )
-            )
-            if already_awarded is None:
-                welcome_bonus = await get_setting_float(
-                    session, "welcome_bonus", settings.WELCOME_BONUS_ETB
-                )
-                if welcome_bonus > 0:
-                    user.bonus_balance = round(user.bonus_balance + welcome_bonus, 2)
-                    awarded_bonus = welcome_bonus
-                    session.add(
-                        Transaction(
-                            user_id=user.id,
-                            type="welcome_bonus",
-                            amount=welcome_bonus,
-                            balance_type="bonus",
-                            status="completed",
-                            reference_id="registration_welcome_bonus",
-                        )
-                    )
+            awarded_bonus = await award_welcome_bonus_if_eligible(session, user, phone)
 
         await session.commit()
 
@@ -433,6 +412,55 @@ async def handle_guide(message: Message) -> None:
         await message.answer(t(user.language, "guide_text"), reply_markup=kb, parse_mode="HTML")
     else:
         await message.answer(t(user.language, "guide_text"), parse_mode="HTML")
+
+
+@router.message(Command("notifications", "unsubscribe", "stop_promo"))
+async def handle_notifications_toggle(message: Message) -> None:
+    async with async_session_factory() as session:
+        user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
+        if user is None:
+            return
+        if message.text and message.text.strip().lower().startswith(("/unsubscribe", "/stop_promo")):
+            user.broadcast_opt_out = True
+            await session.commit()
+        lang = user.language or "am"
+        opted_out = user.broadcast_opt_out
+
+    btn_text = (
+        "🔔 ማስታወቂያዎችን አብራ (Enable)" if opted_out else "🔕 ማስታወቂያዎችን አቁም (Opt Out)"
+    ) if lang == "am" else (
+        "🔔 Enable Announcements" if opted_out else "🔕 Opt Out of Announcements"
+    )
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text=btn_text, callback_data="toggle_broadcast")]]
+    )
+    status_txt = (
+        "🔕 ከማስታወቂያ መልዕክቶች ወጥተዋል።" if opted_out else "🔔 የማስታወቂያ መልዕክቶች በርተዋል።"
+    ) if lang == "am" else (
+        "🔕 You are currently opted out of broadcast announcements." if opted_out else "🔔 You are subscribed to broadcast announcements."
+    )
+    await message.answer(status_txt, reply_markup=kb)
+
+
+@router.callback_query(F.data == "toggle_broadcast")
+async def handle_toggle_broadcast_cb(callback: CallbackQuery) -> None:
+    async with async_session_factory() as session:
+        user = await session.scalar(select(User).where(User.telegram_id == callback.from_user.id))
+        if user is None:
+            await callback.answer()
+            return
+        user.broadcast_opt_out = not user.broadcast_opt_out
+        opted_out = user.broadcast_opt_out
+        lang = user.language or "am"
+        await session.commit()
+
+    await callback.answer("Updated!")
+    status_txt = (
+        "🔕 ከማስታወቂያ መልዕክቶች ወጥተዋል።" if opted_out else "🔔 የማስታወቂያ መልዕክቶች በርተዋል።"
+    ) if lang == "am" else (
+        "🔕 You have opted out of broadcast announcements." if opted_out else "🔔 Broadcast announcements enabled."
+    )
+    await callback.message.edit_text(status_txt)
 
 
 @router.message(F.text.in_(all_button_texts("btn_support")))

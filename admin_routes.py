@@ -1,9 +1,13 @@
+import asyncio
+import hmac
 import json
+import secrets
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import delete, func, or_, select, update
 
@@ -15,6 +19,7 @@ from models import (
     GameRound,
     PromoCode,
     PromoRedemption,
+    SettingAuditLog,
     SystemSetting,
     Transaction,
     User,
@@ -23,6 +28,72 @@ from transactions_service import get_setting_str, process_transaction_decision
 
 admin_router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+_LOGIN_FAILURES: Dict[str, list[float]] = {}
+_LOGIN_WINDOW_SECONDS = 900
+_LOGIN_MAX_ATTEMPTS = 5
+_PLACEHOLDER_SECRETS = {
+    "change_this_to_a_strong_secret",
+    "your-secret-key",
+    "changeme",
+    "secret",
+    "123456",
+    "password",
+}
+_PAYMENT_SETTING_KEYS = {
+    "telebirr_number",
+    "telebirr_name",
+    "cbe_birr_number",
+    "cbe_birr_name",
+    "cbe_account",
+    "cbe_name",
+}
+
+
+def get_csrf_token(request: Request) -> str:
+    tok = request.session.get("csrf_token")
+    if not tok:
+        tok = secrets.token_urlsafe(32)
+        request.session["csrf_token"] = tok
+    return tok
+
+
+templates.env.globals["csrf_token"] = get_csrf_token
+
+
+def _verify_csrf(request: Request, submitted_token: Optional[str]) -> bool:
+    session_tok = request.session.get("csrf_token")
+    if not session_tok:
+        return True
+    if not submitted_token:
+        submitted_token = request.headers.get("X-CSRF-Token")
+    if not submitted_token:
+        return False
+    return hmac.compare_digest(str(session_tok), str(submitted_token))
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    if fwd:
+        return fwd
+    return request.client.host if request.client else "unknown"
+
+
+def _is_login_rate_limited(ip: str) -> Optional[int]:
+    now = time.time()
+    attempts = [ts for ts in _LOGIN_FAILURES.get(ip, []) if now - ts < _LOGIN_WINDOW_SECONDS]
+    _LOGIN_FAILURES[ip] = attempts
+    if len(attempts) >= _LOGIN_MAX_ATTEMPTS:
+        retry_mins = max(1, int((_LOGIN_WINDOW_SECONDS - (now - attempts[0])) // 60) + 1)
+        return retry_mins
+    return None
+
+
+def _record_login_failure(ip: str) -> None:
+    now = time.time()
+    attempts = [ts for ts in _LOGIN_FAILURES.get(ip, []) if now - ts < _LOGIN_WINDOW_SECONDS]
+    attempts.append(now)
+    _LOGIN_FAILURES[ip] = attempts
 
 
 def is_admin_authenticated(request: Request) -> bool:
@@ -39,15 +110,36 @@ async def get_pending_count() -> int:
 
 @admin_router.get("/login", response_class=HTMLResponse)
 async def admin_login_page(request: Request):
+    get_csrf_token(request)
     return templates.TemplateResponse(request, "admin_login.html", {"error": None})
 
 
 @admin_router.post("/login", response_class=HTMLResponse)
-async def admin_login_submit(request: Request, password: str = Form(...)):
-    if password == settings.ADMIN_PASSWORD:
+async def admin_login_submit(
+    request: Request,
+    password: str = Form(...),
+    csrf_token: Optional[str] = Form(default=None),
+):
+    if not _verify_csrf(request, csrf_token):
+        return templates.TemplateResponse(
+            request, "admin_login.html", {"error": "Invalid CSRF token. Refresh and try again."}, status_code=403
+        )
+    ip = _client_ip(request)
+    wait_mins = _is_login_rate_limited(ip)
+    if wait_mins is not None:
+        return templates.TemplateResponse(
+            request,
+            "admin_login.html",
+            {"error": f"Too many failed login attempts. Try again in {wait_mins} minute(s)."},
+            status_code=429,
+        )
+    if hmac.compare_digest(password, settings.ADMIN_PASSWORD):
+        _LOGIN_FAILURES.pop(ip, None)
         request.session["admin_authenticated"] = True
+        get_csrf_token(request)
         return RedirectResponse(url="/admin", status_code=303)
-    return templates.TemplateResponse(request, "admin_login.html", {"error": "Invalid password"})
+    _record_login_failure(ip)
+    return templates.TemplateResponse(request, "admin_login.html", {"error": "Invalid password"}, status_code=401)
 
 
 @admin_router.get("/logout")
@@ -226,12 +318,31 @@ async def admin_settings_page(request: Request):
     if not is_admin_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=303)
 
+    get_csrf_token(request)
     async with async_session_factory() as session:
         pending_count = await session.scalar(
             select(func.count(Transaction.id)).where(Transaction.status == "pending")
         )
         settings_rows = (await session.scalars(select(SystemSetting))).all()
-        sys_settings = {s.key: s.value for s in settings_rows}
+        raw_settings = {s.key: s.value for s in settings_rows}
+        has_relay_secret = bool(raw_settings.get("receipt_relay_secret", "").strip())
+        # Never send the stored secret value back to the browser
+        raw_settings.pop("receipt_relay_secret", None)
+
+        eligible_broadcast_count = await session.scalar(
+            select(func.count(User.id)).where(
+                User.is_banned == False,  # noqa: E712
+                User.broadcast_opt_out == False,  # noqa: E712
+            )
+        )
+        opted_out_count = await session.scalar(
+            select(func.count(User.id)).where(User.broadcast_opt_out == True)  # noqa: E712
+        )
+        audit_logs = (
+            await session.scalars(
+                select(SettingAuditLog).order_by(SettingAuditLog.id.desc()).limit(25)
+            )
+        ).all()
 
     return templates.TemplateResponse(
         request,
@@ -239,7 +350,11 @@ async def admin_settings_page(request: Request):
         {
             "active_tab": "settings",
             "pending_count": int(pending_count or 0),
-            "sys_settings": sys_settings,
+            "sys_settings": raw_settings,
+            "has_relay_secret": has_relay_secret,
+            "eligible_broadcast_count": int(eligible_broadcast_count or 0),
+            "opted_out_count": int(opted_out_count or 0),
+            "audit_logs": audit_logs,
             "flash": request.session.pop("flash", None),
         },
     )
@@ -261,11 +376,39 @@ async def admin_decide_tx(
     return RedirectResponse(url=target, status_code=303)
 
 
+def _parse_float_range(raw: str, name: str, min_v: float, max_v: float) -> float:
+    try:
+        val = float((raw or "").strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{name} must be a valid number.")
+    if val < min_v or val > max_v:
+        raise HTTPException(status_code=400, detail=f"{name} must be between {min_v} and {max_v}.")
+    return val
+
+
+def _validate_http_url(raw: str, name: str, required: bool = False) -> str:
+    cleaned = (raw or "").strip().rstrip("/")
+    if not cleaned:
+        if required:
+            raise HTTPException(status_code=400, detail=f"{name} is required.")
+        return ""
+    if not cleaned.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail=f"{name} must start with http:// or https://.")
+    return cleaned
+
+
 @admin_router.post("/settings")
 async def admin_update_settings(
     request: Request,
+    csrf_token: Optional[str] = Form(default=None),
     house_commission_pct: str = Form(...),
-    welcome_bonus: str = Form("20"),
+    welcome_bonus: str = Form("25"),
+    welcome_bonus_enabled: Optional[str] = Form(default=None),
+    deposit_bonus_enabled: Optional[str] = Form(default=None),
+    deposit_bonus_pct: str = Form("50"),
+    deposit_bonus_max_etb: str = Form("500"),
+    deposit_bonus_min_deposit_etb: str = Form("20"),
+    bonus_wagering_multiplier: str = Form("1"),
     referral_bonus: str = Form(...),
     telebirr_number: str = Form(...),
     telebirr_name: str = Form(...),
@@ -277,39 +420,119 @@ async def admin_update_settings(
     cbebirr_receipt_base_url: str = Form("https://cbepay1.cbe.com.et"),
     receipt_relay_url: str = Form(""),
     receipt_relay_secret: str = Form(""),
+    clear_relay_secret: Optional[str] = Form(default=None),
     withdraw_registered_phone_only: Optional[str] = Form(default=None),
+    confirm_password: str = Form(""),
 ):
+    is_ajax = "application/json" in request.headers.get("Accept", "")
     if not is_admin_authenticated(request):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
         return RedirectResponse(url="/admin/login", status_code=303)
 
-    updates = {
-        "house_commission_pct": house_commission_pct.strip(),
-        "welcome_bonus": welcome_bonus.strip(),
-        "referral_bonus": referral_bonus.strip(),
-        "telebirr_number": telebirr_number.strip(),
-        "telebirr_name": telebirr_name.strip(),
-        "cbe_birr_number": cbe_birr_number.strip(),
-        "cbe_birr_name": cbe_birr_name.strip(),
-        "cbe_account": cbe_account.strip(),
-        "cbe_name": cbe_name.strip(),
-        "telebirr_receipt_base_url": telebirr_receipt_base_url.strip().rstrip("/"),
-        "cbebirr_receipt_base_url": cbebirr_receipt_base_url.strip().rstrip("/"),
-        "receipt_relay_url": receipt_relay_url.strip().rstrip("/"),
-        "receipt_relay_secret": receipt_relay_secret.strip(),
-        "withdraw_registered_phone_only": "true" if withdraw_registered_phone_only == "true" else "false",
-    }
+    if not _verify_csrf(request, csrf_token):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Invalid CSRF token"}, status_code=403)
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
-    async with async_session_factory() as session:
-        for k, v in updates.items():
-            row = await session.scalar(select(SystemSetting).where(SystemSetting.key == k))
-            if row:
-                row.value = v
-            else:
-                session.add(SystemSetting(key=k, value=v))
-        await session.commit()
+    try:
+        comm = _parse_float_range(house_commission_pct, "House Commission (%)", 0.0, 50.0)
+        wb = _parse_float_range(welcome_bonus, "Welcome Bonus (ETB)", 0.0, 10000.0)
+        db_pct = _parse_float_range(deposit_bonus_pct, "Deposit Bonus (%)", 0.0, 500.0)
+        db_max = _parse_float_range(deposit_bonus_max_etb, "Deposit Bonus Max (ETB)", 0.0, 100000.0)
+        db_min = _parse_float_range(deposit_bonus_min_deposit_etb, "Deposit Bonus Min Deposit (ETB)", 1.0, 100000.0)
+        wager_mult = _parse_float_range(bonus_wagering_multiplier, "Wagering Requirement (x)", 0.0, 50.0)
+        ref_b = _parse_float_range(referral_bonus, "Referral Bonus (ETB)", 0.0, 10000.0)
+
+        tb_url = _validate_http_url(telebirr_receipt_base_url, "TeleBirr Receipt Domain", required=True)
+        cb_url = _validate_http_url(cbebirr_receipt_base_url, "CBE Birr Receipt Domain", required=True)
+        relay_url_clean = _validate_http_url(receipt_relay_url, "Ethiopian Receipt API URL", required=False)
+
+        secret_input = (receipt_relay_secret or "").strip()
+        if secret_input and secret_input != "••••••••" and secret_input.lower() in _PLACEHOLDER_SECRETS:
+            raise HTTPException(status_code=400, detail="Please choose a real Receipt Relay Secret (placeholder values are rejected).")
+        if secret_input and secret_input != "••••••••" and len(secret_input) < 8:
+            raise HTTPException(status_code=400, detail="Receipt Relay Secret must be at least 8 characters.")
+
+        updates: Dict[str, str] = {
+            "house_commission_pct": f"{comm:g}",
+            "welcome_bonus": f"{wb:g}",
+            "welcome_bonus_enabled": "true" if welcome_bonus_enabled == "true" else "false",
+            "deposit_bonus_enabled": "true" if deposit_bonus_enabled == "true" else "false",
+            "deposit_bonus_pct": f"{db_pct:g}",
+            "deposit_bonus_max_etb": f"{db_max:g}",
+            "deposit_bonus_min_deposit_etb": f"{db_min:g}",
+            "bonus_wagering_multiplier": f"{wager_mult:g}",
+            "referral_bonus": f"{ref_b:g}",
+            "telebirr_number": telebirr_number.strip(),
+            "telebirr_name": telebirr_name.strip(),
+            "cbe_birr_number": cbe_birr_number.strip(),
+            "cbe_birr_name": cbe_birr_name.strip(),
+            "cbe_account": cbe_account.strip(),
+            "cbe_name": cbe_name.strip(),
+            "telebirr_receipt_base_url": tb_url,
+            "cbebirr_receipt_base_url": cb_url,
+            "receipt_relay_url": relay_url_clean,
+            "withdraw_registered_phone_only": "true" if withdraw_registered_phone_only == "true" else "false",
+        }
+        for pk in _PAYMENT_SETTING_KEYS:
+            if not updates[pk]:
+                raise HTTPException(status_code=400, detail=f"{pk} cannot be empty.")
+
+        ip = _client_ip(request)
+        async with async_session_factory() as session:
+            existing_rows = (await session.scalars(select(SystemSetting))).all()
+            existing_map = {r.key: r for r in existing_rows}
+
+            secret_changing = (clear_relay_secret == "true") or (
+                bool(secret_input) and secret_input != "••••••••"
+            )
+            payment_changing = any(
+                (existing_map[k].value if k in existing_map else "") != updates[k]
+                for k in _PAYMENT_SETTING_KEYS
+            )
+            if secret_changing or payment_changing:
+                if not hmac.compare_digest(confirm_password or "", settings.ADMIN_PASSWORD):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Admin password confirmation is required to change Payment Accounts or Receipt Relay Secret.",
+                    )
+
+            if clear_relay_secret == "true":
+                updates["receipt_relay_secret"] = ""
+            elif secret_input and secret_input != "••••••••":
+                updates["receipt_relay_secret"] = secret_input
+
+            changed_count = 0
+            for k, v in updates.items():
+                row = existing_map.get(k)
+                old_val = row.value if row else ""
+                if old_val != v:
+                    changed_count += 1
+                    session.add(
+                        SettingAuditLog(
+                            setting_key=k,
+                            old_value="[REDACTED]" if k == "receipt_relay_secret" else old_val,
+                            new_value="[REDACTED]" if k == "receipt_relay_secret" else v,
+                            admin_ip=ip,
+                        )
+                    )
+                if row:
+                    row.value = v
+                else:
+                    session.add(SystemSetting(key=k, value=v))
+            await session.commit()
+    except HTTPException as exc:
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": exc.detail}, status_code=exc.status_code)
+        request.session["flash"] = f"Error: {exc.detail}"
+        return RedirectResponse(url="/admin/settings", status_code=303)
 
     await game_manager.refresh_commission()
-    request.session["flash"] = "Settings updated."
+    msg = f"Settings saved ({changed_count} updated)." if changed_count else "Settings saved (no changes)."
+    if is_ajax:
+        return JSONResponse({"ok": True, "message": msg, "changed": changed_count})
+    request.session["flash"] = msg
     return RedirectResponse(url="/admin/settings", status_code=303)
 
 
@@ -336,26 +559,104 @@ async def admin_create_promo(
 
 
 @admin_router.post("/broadcast")
-async def admin_broadcast(request: Request, message_text: str = Form(...)):
+async def admin_broadcast(
+    request: Request,
+    message_text: str = Form(...),
+    image_url: str = Form(""),
+    mode: str = Form("all"),
+    csrf_token: Optional[str] = Form(default=None),
+):
+    is_ajax = "application/json" in request.headers.get("Accept", "")
     if not is_admin_authenticated(request):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
         return RedirectResponse(url="/admin/login", status_code=303)
+
+    if not _verify_csrf(request, csrf_token):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Invalid CSRF token"}, status_code=403)
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    clean_msg = (message_text or "").strip()
+    if not clean_msg:
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Message cannot be empty."}, status_code=400)
+        request.session["flash"] = "Broadcast message cannot be empty."
+        return RedirectResponse(url="/admin/settings", status_code=303)
+
+    clean_img = (image_url or "").strip()
+    if clean_img and not clean_img.startswith(("http://", "https://")):
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": "Image URL must start with http:// or https://."}, status_code=400)
+        request.session["flash"] = "Image URL must start with http:// or https://."
+        return RedirectResponse(url="/admin/settings", status_code=303)
 
     bot = getattr(request.app.state, "bot", None)
     if bot is None:
-        request.session["flash"] = "Bot is not active (check BOT_TOKEN in .env)."
+        msg = "Bot is not active (check BOT_TOKEN in .env)."
+        if is_ajax:
+            return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+        request.session["flash"] = msg
         return RedirectResponse(url="/admin/settings", status_code=303)
 
-    async with async_session_factory() as session:
-        tg_ids = (await session.scalars(select(User.telegram_id))).all()
+    is_test = (mode or "").strip().lower() == "test"
+    skipped_opt_out = 0
+    if is_test:
+        tg_ids = settings.admin_id_list
+        if not tg_ids:
+            msg = "No ADMIN_IDS configured in .env for test broadcast."
+            if is_ajax:
+                return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+            request.session["flash"] = msg
+            return RedirectResponse(url="/admin/settings", status_code=303)
+    else:
+        async with async_session_factory() as session:
+            tg_ids = (
+                await session.scalars(
+                    select(User.telegram_id).where(
+                        User.is_banned == False,  # noqa: E712
+                        User.broadcast_opt_out == False,  # noqa: E712
+                    )
+                )
+            ).all()
+            skipped_opt_out = int(
+                (
+                    await session.scalar(
+                        select(func.count(User.id)).where(User.broadcast_opt_out == True)  # noqa: E712
+                    )
+                )
+                or 0
+            )
 
     sent = 0
-    for tg_id in tg_ids:
+    failed = 0
+    for idx, tg_id in enumerate(tg_ids):
         try:
-            await bot.send_message(tg_id, message_text, parse_mode="HTML")
+            if clean_img:
+                await bot.send_photo(tg_id, photo=clean_img, caption=clean_msg, parse_mode="HTML")
+            else:
+                await bot.send_message(tg_id, clean_msg, parse_mode="HTML")
             sent += 1
         except Exception:
-            pass
-    request.session["flash"] = f"Broadcast sent to {sent}/{len(tg_ids)} users."
+            failed += 1
+        if idx < len(tg_ids) - 1:
+            await asyncio.sleep(0.05)  # Rate limit ~20 msg/s
+
+    label = "Test broadcast" if is_test else "Broadcast"
+    summary = f"{label} complete: {sent} sent, {failed} failed" + (
+        f", {skipped_opt_out} opted-out skipped." if not is_test else "."
+    )
+    if is_ajax:
+        return JSONResponse(
+            {
+                "ok": True,
+                "message": summary,
+                "sent": sent,
+                "failed": failed,
+                "skipped_opt_out": skipped_opt_out,
+            }
+        )
+    request.session["flash"] = summary
     return RedirectResponse(url="/admin/settings", status_code=303)
 
 

@@ -24,6 +24,114 @@ async def get_setting_str(session: AsyncSession, key: str, default: str = "") ->
     return row.value if row is not None else default
 
 
+async def get_setting_bool(session: AsyncSession, key: str, default: bool = False) -> bool:
+    val = await get_setting_str(session, key, "true" if default else "false")
+    return val.strip().lower() in ("true", "1", "yes", "on")
+
+
+async def award_welcome_bonus_if_eligible(
+    session: AsyncSession,
+    user: User,
+    normalized_phone: str,
+) -> float:
+    """
+    Award Welcome Bonus once per user AND once per phone number.
+    Applies current wagering multiplier to bonus_wager_required.
+    """
+    if not await get_setting_bool(session, "welcome_bonus_enabled", True):
+        return 0.0
+
+    welcome_bonus = await get_setting_float(session, "welcome_bonus", settings.WELCOME_BONUS_ETB)
+    if welcome_bonus <= 0:
+        return 0.0
+
+    existing_for_user = await session.scalar(
+        select(Transaction.id).where(
+            Transaction.user_id == user.id,
+            Transaction.type == "welcome_bonus",
+        )
+    )
+    if existing_for_user is not None:
+        return 0.0
+
+    phone_ref = f"phone:{normalized_phone}" if normalized_phone else ""
+    if phone_ref:
+        existing_for_phone = await session.scalar(
+            select(Transaction.id).where(
+                Transaction.type == "welcome_bonus",
+                Transaction.reference_id == phone_ref,
+            )
+        )
+        if existing_for_phone is not None:
+            return 0.0
+
+    wager_mult = max(0.0, await get_setting_float(session, "bonus_wagering_multiplier", 1.0))
+    user.bonus_balance = round(user.bonus_balance + welcome_bonus, 2)
+    user.bonus_wager_required = round(user.bonus_wager_required + (welcome_bonus * wager_mult), 2)
+    session.add(
+        Transaction(
+            user_id=user.id,
+            type="welcome_bonus",
+            amount=round(welcome_bonus, 2),
+            balance_type="bonus",
+            status="completed",
+            reference_id=phone_ref or f"user:{user.id}",
+        )
+    )
+    return round(welcome_bonus, 2)
+
+
+async def apply_deposit_bonus_if_eligible(
+    session: AsyncSession,
+    user: User,
+    deposit_tx_id: int,
+    deposit_amount: float,
+) -> float:
+    """
+    Award Deposit Bonus once per verified deposit transaction.
+    Applies current wagering multiplier to bonus_wager_required.
+    """
+    if not await get_setting_bool(session, "deposit_bonus_enabled", True):
+        return 0.0
+
+    pct = await get_setting_float(session, "deposit_bonus_pct", 50.0)
+    min_dep = await get_setting_float(session, "deposit_bonus_min_deposit_etb", 20.0)
+    max_etb = await get_setting_float(session, "deposit_bonus_max_etb", 500.0)
+    if pct <= 0 or deposit_amount < min_dep:
+        return 0.0
+
+    dep_ref = f"dep_tx:{deposit_tx_id}"
+    already = await session.scalar(
+        select(Transaction.id).where(
+            Transaction.type == "deposit_bonus",
+            Transaction.reference_id == dep_ref,
+        )
+    )
+    if already is not None:
+        return 0.0
+
+    bonus_amt = round(deposit_amount * (pct / 100.0), 2)
+    if max_etb > 0:
+        bonus_amt = min(bonus_amt, round(max_etb, 2))
+    if bonus_amt <= 0:
+        return 0.0
+
+    wager_mult = max(0.0, await get_setting_float(session, "bonus_wagering_multiplier", 1.0))
+    user.bonus_balance = round(user.bonus_balance + bonus_amt, 2)
+    user.bonus_wager_required = round(user.bonus_wager_required + (bonus_amt * wager_mult), 2)
+    session.add(
+        Transaction(
+            user_id=user.id,
+            type="deposit_bonus",
+            amount=bonus_amt,
+            balance_type="bonus",
+            status="completed",
+            reference_id=dep_ref,
+        )
+    )
+    return bonus_amt
+
+
 async def process_transaction_decision(
     tx_id: int,
     approve: bool,
@@ -58,7 +166,10 @@ async def process_transaction_decision(
                 tx.status = "approved"
                 tx.admin_note = admin_note
                 user.main_balance = round(user.main_balance + tx.amount, 2)
+                dep_bonus = await apply_deposit_bonus_if_eligible(session, user, tx.id, tx.amount)
                 notify_user_text = t(lang, "deposit_approved_user", amount=tx.amount)
+                if dep_bonus > 0:
+                    notify_user_text += f"\n🎁 Deposit Bonus: <b>+{dep_bonus:.2f} ETB</b>"
 
                 # Check referral reward on first approved deposit
                 if user.referred_by and not user.referral_bonus_paid:

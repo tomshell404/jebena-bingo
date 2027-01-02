@@ -21,6 +21,7 @@
 </head>
 <body class="min-h-screen flex items-center justify-center p-4">
   <form method="post" action="/admin/login" class="jb-modal-panel relative rounded-3xl p-7 w-full max-w-sm space-y-5">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
     <button type="button" data-theme-toggle class="jb-btn-secondary absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-xs" aria-label="Toggle color theme">
       <span class="jb-icon-sun" aria-hidden="true">☀️</span>
       <span class="jb-icon-moon" aria-hidden="true">🌙</span>

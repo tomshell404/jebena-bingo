@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     DEFAULT_HOUSE_COMMISSION_PCT: float = 15.0
     LOBBY_COUNTDOWN_SECONDS: int = 30
     BALL_DRAW_INTERVAL_SECONDS: float = 3.5
-    WELCOME_BONUS_ETB: float = 20.0
+    WELCOME_BONUS_ETB: float = 25.0
     REFERRAL_BONUS_ETB: float = 25.0
     MIN_DEPOSIT_ETB: float = 20.0
     MIN_WITHDRAW_ETB: float = 50.0

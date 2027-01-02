@@ -95,13 +95,17 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         assert payload["telegram_id"] == 888001
         assert payload["main_balance"] >= 0
 
+        import re
         r_admin = client.get("/admin/login")
         assert r_admin.status_code == 200
         assert 'name="color-scheme"' in r_admin.text
+        m_csrf = re.search(r'name="csrf_token" value="([^"]+)"', r_admin.text)
+        assert m_csrf is not None
+        login_csrf = m_csrf.group(1)
 
         r_login = client.post(
             "/admin/login",
-            data={"password": settings.ADMIN_PASSWORD},
+            data={"password": settings.ADMIN_PASSWORD, "csrf_token": login_csrf},
             follow_redirects=False,
         )
         assert r_login.status_code == 303
@@ -125,6 +129,67 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_settings = client.get("/admin/settings")
         assert r_settings.status_code == 200
+        m_set_csrf = re.search(r'name="csrf_token" value="([^"]+)"', r_settings.text)
+        assert m_set_csrf is not None
+        settings_csrf = m_set_csrf.group(1)
+
+        base_settings_form = {
+            "csrf_token": settings_csrf,
+            "house_commission_pct": "15",
+            "welcome_bonus": "25",
+            "welcome_bonus_enabled": "true",
+            "deposit_bonus_enabled": "true",
+            "deposit_bonus_pct": "50",
+            "deposit_bonus_max_etb": "500",
+            "deposit_bonus_min_deposit_etb": "20",
+            "bonus_wagering_multiplier": "1",
+            "referral_bonus": "25",
+            "telebirr_number": "0963236404",
+            "telebirr_name": "Feraol",
+            "cbe_birr_number": "0912616604",
+            "cbe_birr_name": "Firaol",
+            "cbe_account": "1000123456789",
+            "cbe_name": "Jebena Bingo PLC",
+            "telebirr_receipt_base_url": "https://transactioninfo.ethiotelecom.et",
+            "cbebirr_receipt_base_url": "https://cbepay1.cbe.com.et",
+            "receipt_relay_url": "",
+            "receipt_relay_secret": "",
+            "withdraw_registered_phone_only": "true",
+            "confirm_password": "",
+        }
+        r_set_ok = client.post(
+            "/admin/settings",
+            data={**base_settings_form, "confirm_password": settings.ADMIN_PASSWORD},
+            headers={"Accept": "application/json"},
+        )
+        assert r_set_ok.status_code == 200
+        assert r_set_ok.json()["ok"] is True
+
+        # Placeholder secret must be rejected
+        r_set_ph = client.post(
+            "/admin/settings",
+            data={**base_settings_form, "receipt_relay_secret": "CHANGE_THIS_TO_A_STRONG_SECRET", "confirm_password": settings.ADMIN_PASSWORD},
+            headers={"Accept": "application/json"},
+        )
+        assert r_set_ph.status_code == 400
+
+        # Changing secret without password confirmation must be rejected (403)
+        r_set_nopw = client.post(
+            "/admin/settings",
+            data={**base_settings_form, "receipt_relay_secret": "real_secret_key_2027"},
+            headers={"Accept": "application/json"},
+        )
+        assert r_set_nopw.status_code == 403
+
+        # Changing secret with password confirmation succeeds and is masked on GET
+        r_set_sec = client.post(
+            "/admin/settings",
+            data={**base_settings_form, "receipt_relay_secret": "real_secret_key_2027", "confirm_password": settings.ADMIN_PASSWORD},
+            headers={"Accept": "application/json"},
+        )
+        assert r_set_sec.status_code == 200
+        r_settings_after = client.get("/admin/settings")
+        assert "real_secret_key_2027" not in r_settings_after.text
 
         r_backup_page = client.get("/admin/backup")
         assert r_backup_page.status_code == 200
@@ -157,7 +222,15 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_web_me = client.get("/api/me", headers={"X-Web-Token": token})
         assert r_web_me.status_code == 200
-        assert r_web_me.json()["bonus_balance"] == 20.0
+        assert r_web_me.json()["bonus_balance"] == 25.0
+
+        r_opt = client.post(
+            "/api/profile/broadcast-opt-out",
+            headers={"X-Web-Token": token},
+            json={"opt_out": True},
+        )
+        assert r_opt.status_code == 200
+        assert r_opt.json()["broadcast_opt_out"] is True
 
         r_login_web = client.post(
             "/api/auth/login",

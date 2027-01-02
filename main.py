@@ -28,7 +28,12 @@ from security import (
     verify_password,
     verify_web_token,
 )
-from transactions_service import get_setting_float, get_setting_str
+from transactions_service import (
+    award_welcome_bonus_if_eligible,
+    get_setting_bool,
+    get_setting_float,
+    get_setting_str,
+)
 
 # Enforce UTF-8 on Windows consoles for Amharic script (ግዕዝ)
 if hasattr(sys.stdout, "reconfigure"):
@@ -258,31 +263,18 @@ async def api_auth_register(payload: WebRegisterPayload):
                     referred_by = ref_user.telegram_id
 
         synthetic_tg_id = 9_000_000_000 + secrets.randbelow(900_000_000)
-        welcome_bonus = await get_setting_float(
-            session, "welcome_bonus", settings.WELCOME_BONUS_ETB
-        )
         user = User(
             telegram_id=synthetic_tg_id,
             full_name=full_name,
             phone_number=phone,
             password_hash=hash_password(payload.password),
             language="am",
-            bonus_balance=round(welcome_bonus, 2),
+            bonus_balance=0.0,
             referred_by=referred_by,
         )
         session.add(user)
         await session.flush()
-        if welcome_bonus > 0:
-            session.add(
-                Transaction(
-                    user_id=user.id,
-                    type="welcome_bonus",
-                    amount=welcome_bonus,
-                    balance_type="bonus",
-                    status="completed",
-                    reference_id="web_registration_bonus",
-                )
-            )
+        await award_welcome_bonus_if_eligible(session, user, phone)
         await session.commit()
         await session.refresh(user)
 
@@ -330,7 +322,10 @@ async def api_me(
         "main_balance": user.main_balance,
         "withdrawable_balance": user.withdrawable_balance,
         "bonus_balance": user.bonus_balance,
+        "bonus_wager_required": user.bonus_wager_required,
+        "bonus_wagered": user.bonus_wagered,
         "locked_balance": user.locked_balance,
+        "broadcast_opt_out": user.broadcast_opt_out,
         "bot_username": settings.BOT_USERNAME,
         "test_mode": settings.TEST_MODE and not bool(x_telegram_init_data),
     }
@@ -358,7 +353,10 @@ async def api_wallet(
         "main_balance": user.main_balance,
         "withdrawable_balance": user.withdrawable_balance,
         "bonus_balance": user.bonus_balance,
+        "bonus_wager_required": user.bonus_wager_required,
+        "bonus_wagered": user.bonus_wagered,
         "locked_balance": user.locked_balance,
+        "broadcast_opt_out": user.broadcast_opt_out,
         "transactions": [
             {
                 "id": tx.id,
@@ -384,9 +382,20 @@ async def api_payment_methods():
         return {
             "min_deposit": await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB),
             "min_withdraw": await get_setting_float(session, "min_withdraw", settings.MIN_WITHDRAW_ETB),
-            "withdraw_registered_phone_only": (
-                await get_setting_str(session, "withdraw_registered_phone_only", "true")
-            ).lower() == "true",
+            "withdraw_registered_phone_only": await get_setting_bool(
+                session, "withdraw_registered_phone_only", True
+            ),
+            "welcome_bonus_enabled": await get_setting_bool(session, "welcome_bonus_enabled", True),
+            "welcome_bonus": await get_setting_float(session, "welcome_bonus", settings.WELCOME_BONUS_ETB),
+            "deposit_bonus_enabled": await get_setting_bool(session, "deposit_bonus_enabled", True),
+            "deposit_bonus_pct": await get_setting_float(session, "deposit_bonus_pct", 50.0),
+            "deposit_bonus_max_etb": await get_setting_float(session, "deposit_bonus_max_etb", 500.0),
+            "deposit_bonus_min_deposit_etb": await get_setting_float(
+                session, "deposit_bonus_min_deposit_etb", 20.0
+            ),
+            "bonus_wagering_multiplier": await get_setting_float(
+                session, "bonus_wagering_multiplier", 1.0
+            ),
             "methods": {
                 "telebirr": {
                     "label": "TeleBirr",
@@ -593,6 +602,29 @@ async def api_promo_redeem(
         )
         await session.commit()
         return {"ok": True, "amount": promo.amount, "bonus_balance": db_user.bonus_balance}
+
+
+class BroadcastOptOutPayload(BaseModel):
+    opt_out: bool
+
+
+@app.post("/api/profile/broadcast-opt-out")
+async def api_broadcast_opt_out(
+    payload: BroadcastOptOutPayload,
+    x_telegram_init_data: Optional[str] = Header(default=None),
+    x_test_user: Optional[str] = Header(default=None),
+    x_web_token: Optional[str] = Header(default=None),
+):
+    user = await authenticate_webapp_user(x_telegram_init_data, x_test_user, x_web_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    async with async_session_factory() as session:
+        db_user = await session.scalar(select(User).where(User.id == user.id))
+        if db_user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        db_user.broadcast_opt_out = bool(payload.opt_out)
+        await session.commit()
+    return {"ok": True, "broadcast_opt_out": bool(payload.opt_out)}
 
 
 class UpdateProfileNamePayload(BaseModel):
