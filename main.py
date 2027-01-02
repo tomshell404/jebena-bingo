@@ -442,6 +442,16 @@ async def api_wallet_deposit(
         notify_on_reject=True,
     )
     if not result.get("ok"):
+        if result.get("error_code") == "amount_mismatch":
+            rec_amt = float(result.get("receipt_amount", 0.0))
+            ent_amt = float(result.get("entered_amount", payload.amount))
+            txn_id = result.get("txn_id", "")
+            detail_msg = (
+                f"የክፍያ መጠን አይዛመድም: ያስገቡት {ent_amt:.2f} ብር ነው፣ በደረሰኙ ({txn_id}) ላይ ያለው ግን {rec_amt:.2f} ብር ነው። እባክዎ ትክክለኛውን መጠን ({rec_amt:.2f}) አስገብተው እንደገና ይላኩ።"
+                if (user.language or "am") == "am"
+                else f"Amount mismatch: you entered {ent_amt:.2f} ETB, but official receipt ({txn_id}) shows {rec_amt:.2f} ETB. Please enter {rec_amt:.2f} ETB and resend."
+            )
+            raise HTTPException(status_code=400, detail=detail_msg)
         raise HTTPException(status_code=400, detail=result.get("error", "Deposit verification failed."))
     return result
 

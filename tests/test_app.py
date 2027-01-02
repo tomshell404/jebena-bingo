@@ -578,3 +578,35 @@ async def test_duplicate_deposit_notification_and_reverify():
     ok_rev, msg_rev = await reverify_pending_deposit(9999999, bot=bot)
     assert ok_rev is False
     assert "not found" in msg_rev.lower()
+
+    # Fake edited SMS amount (30.00) vs real live receipt (10.00) must return amount_mismatch with receipt_amount
+    from unittest.mock import AsyncMock, patch
+    fake_edited_sms = (
+        "Dear Biruk\n"
+        "You have transferred ETB 30.00 to Feraol Girma (2519****6404) on 31/12/2026.\n"
+        "Your transaction number is EA18GR5NDE.\n"
+        "https://transactioninfo.ethiotelecom.et/receipt/EA18GR5NDE"
+    )
+    real_receipt_html = """
+    <table>
+      <tr><td>Credited Party name</td><td>Feraol Girma Daba</td></tr>
+      <tr><td>Credited party account no</td><td>2519****6404</td></tr>
+      <tr><td>transaction status</td><td>Completed</td></tr>
+      <tr><th>Invoice No.</th><th>Payment date</th><th>Settled Amount</th></tr>
+      <tr><td>EA18GR5NDE</td><td>31-12-2026 14:44:43</td><td>10 Birr</td></tr>
+    </table>
+    """
+    with patch("deposit_verifier._fetch_receipt_bytes", new=AsyncMock(return_value=(200, real_receipt_html.encode(), "text/html", ""))):
+        res_mismatch = await verify_and_record_deposit(
+            user_id=uid,
+            method="telebirr",
+            amount=30.0,
+            raw_reference=fake_edited_sms,
+            bot=bot,
+            notify_on_reject=True,
+        )
+    assert res_mismatch["ok"] is False
+    assert res_mismatch["error_code"] == "amount_mismatch"
+    assert res_mismatch["receipt_amount"] == 10.0
+    assert res_mismatch["entered_amount"] == 30.0
+    assert any(chat_id == test_tg_id and "10.00" in text and "30.00" in text for chat_id, text in bot.sent)

@@ -593,9 +593,27 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
     async with async_session_factory() as session:
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
         lang = user.language if user else "am"
+        min_dep = await get_setting_float(session, "min_deposit", settings.MIN_DEPOSIT_ETB)
 
     if user is None:
         await state.clear()
+        return
+
+    # Allow user to type the corrected numeric amount directly after an amount mismatch
+    if data.get("awaiting_amount_correction") and re.fullmatch(r"\d+(?:\.\d{1,2})?", ref):
+        new_amt = float(ref)
+        if new_amt < min_dep:
+            await message.answer(t(lang, "deposit_invalid_amount", min_dep=min_dep))
+            return
+        await state.update_data(amount=new_amt, awaiting_amount_correction=False)
+        prompt_resend = (
+            f"✅ መጠኑ ወደ <b>{new_amt:.2f} ብር</b> ተስተካክሏል።\n\n"
+            f"🔄 አሁን እባክዎ የክፍያውን <b>SMS / Transaction ID / Receipt Link</b> እንደገና ይላኩ:"
+            if lang == "am"
+            else f"✅ Amount updated to <b>{new_amt:.2f} ETB</b>.\n\n"
+            f"🔄 Now please resend your <b>SMS / Transaction ID / Receipt Link</b>:"
+        )
+        await message.answer(prompt_resend, reply_markup=cancel_keyboard(lang), parse_mode="HTML")
         return
 
     processing_text = (
@@ -626,13 +644,36 @@ async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot
                 if lang == "am"
                 else f"❌ This Transaction ID (<code>{txn_id}</code>) has already been used. Please make a new payment."
             )
+            retry_hint = (
+                "\n\n🔄 እባክዎ ትክክለኛውን SMS / Transaction ID እንደገና ይላኩ ወይም ❌ ሰርዝ ይጫኑ።"
+                if lang == "am"
+                else "\n\n🔄 Please send the correct SMS / Transaction ID to retry, or tap Cancel."
+            )
+        elif err_code == "amount_mismatch":
+            rec_amt = float(result.get("receipt_amount", 0.0))
+            ent_amt = float(result.get("entered_amount", amount))
+            await state.update_data(awaiting_amount_correction=True)
+            err_msg = (
+                f"❌ <b>የክፍያ መጠን አይዛመድም!</b>\n"
+                f"💵 ያስገቡት መጠን: <b>{ent_amt:.2f} ብር</b>\n"
+                f"🧾 በትክክለኛው ደረሰኝ (<code>{txn_id}</code>) ላይ ያለው መጠን: <b>{rec_amt:.2f} ብር</b>"
+                if lang == "am"
+                else f"❌ <b>Deposit Amount Mismatch!</b>\n"
+                f"💵 You entered: <b>{ent_amt:.2f} ETB</b>\n"
+                f"🧾 Official receipt (<code>{txn_id}</code>) shows: <b>{rec_amt:.2f} ETB</b>"
+            )
+            retry_hint = (
+                f"\n\n✍️ እባክዎ ትክክለኛውን መጠን (<b>{rec_amt:.2f}</b>) አሁን ይጻፉ እና የSMS ወይም የደረሰኝ ሊንኩን እንደገና ይላኩ።"
+                if lang == "am"
+                else f"\n\n✍️ Please type the correct amount (<b>{rec_amt:.2f}</b>) now, then resend the SMS or receipt link."
+            )
         else:
             err_msg = f"❌ {result.get('error', 'Deposit verification failed.')}"
-        retry_hint = (
-            "\n\n🔄 እባክዎ ትክክለኛውን SMS / Transaction ID እንደገና ይላኩ ወይም ❌ ሰርዝ ይጫኑ።"
-            if lang == "am"
-            else "\n\n🔄 Please send the correct SMS / Transaction ID to retry, or tap Cancel."
-        )
+            retry_hint = (
+                "\n\n🔄 እባክዎ ትክክለኛውን SMS / Transaction ID እንደገና ይላኩ ወይም ❌ ሰርዝ ይጫኑ።"
+                if lang == "am"
+                else "\n\n🔄 Please send the correct SMS / Transaction ID to retry, or tap Cancel."
+            )
         await message.answer(
             err_msg + retry_hint,
             reply_markup=cancel_keyboard(lang),

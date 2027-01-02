@@ -473,6 +473,7 @@ async def _notify_user_deposit_rejected(
     txn_id: Optional[str],
     reason: str,
     is_duplicate: bool = False,
+    receipt_amount: Optional[float] = None,
 ) -> None:
     if not bot or not getattr(user, "telegram_id", None):
         return
@@ -487,6 +488,19 @@ async def _notify_user_deposit_rejected(
             f"🔖 Transaction ID: <code>{txn_id}</code>\n"
             f"⚠️ Reason: This Transaction ID has already been used."
         )
+    elif receipt_amount is not None:
+        txn_line = f" (<code>{txn_id}</code>)" if txn_id else ""
+        msg = (
+            f"❌ <b>የክፍያ መጠን አይዛመድም!</b>\n"
+            f"💵 ያስገቡት መጠን: <b>{amount:.2f} ብር</b>\n"
+            f"🧾 በደረሰኙ{txn_line} ላይ ያለው ትክክለኛ መጠን: <b>{receipt_amount:.2f} ብር</b>\n"
+            f"✍️ እባክዎ ትክክለኛውን መጠን ({receipt_amount:.2f} ብር) አስገብተው የSMS ወይም የደረሰኝ ሊንኩን እንደገና ይላኩ።"
+            if lang == "am"
+            else f"❌ <b>Deposit Amount Mismatch!</b>\n"
+            f"💵 You entered: <b>{amount:.2f} ETB</b>\n"
+            f"🧾 Official receipt{txn_line} shows: <b>{receipt_amount:.2f} ETB</b>\n"
+            f"✍️ Please enter the correct amount ({receipt_amount:.2f} ETB) and resend your SMS or receipt link."
+        )
     else:
         txn_line = f"\n🔖 Transaction ID: <code>{txn_id}</code>" if txn_id else ""
         msg = (
@@ -500,6 +514,15 @@ async def _notify_user_deposit_rejected(
         await bot.send_message(user.telegram_id, msg, parse_mode="HTML")
     except Exception:
         pass
+
+
+def _extract_mismatch_amount(reason: str) -> Optional[float]:
+    m = re.search(
+        r"Amount mismatch:\s*(?:receipt|SMS) shows\s*([0-9]+(?:\.[0-9]+)?)\s*ETB",
+        reason or "",
+        flags=re.IGNORECASE,
+    )
+    return float(m.group(1)) if m else None
 
 
 async def verify_and_record_deposit(
@@ -572,8 +595,20 @@ async def verify_and_record_deposit(
         sms_err = _prevalidate_sms_if_present(raw_reference, method_norm, expected_name, expected_number, amount)
         if sms_err:
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, sms_err)
+            rec_amt = _extract_mismatch_amount(sms_err)
             if notify_on_reject:
-                await _notify_user_deposit_rejected(bot, user, amount, txn_id, sms_err, is_duplicate=False)
+                await _notify_user_deposit_rejected(
+                    bot, user, amount, txn_id, sms_err, is_duplicate=False, receipt_amount=rec_amt
+                )
+            if rec_amt is not None:
+                return {
+                    "ok": False,
+                    "error_code": "amount_mismatch",
+                    "txn_id": txn_id,
+                    "receipt_amount": rec_amt,
+                    "entered_amount": round(float(amount), 2),
+                    "error": sms_err,
+                }
             return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": sms_err}
 
         if receipt_url:
@@ -614,8 +649,20 @@ async def verify_and_record_deposit(
 
         if portal_reachable and not verify_ok:
             await _log_rejected_deposit(session, user.id, amount, method_norm, txn_id, verify_reason)
+            rec_amt = _extract_mismatch_amount(verify_reason)
             if notify_on_reject:
-                await _notify_user_deposit_rejected(bot, user, amount, txn_id, verify_reason, is_duplicate=False)
+                await _notify_user_deposit_rejected(
+                    bot, user, amount, txn_id, verify_reason, is_duplicate=False, receipt_amount=rec_amt
+                )
+            if rec_amt is not None:
+                return {
+                    "ok": False,
+                    "error_code": "amount_mismatch",
+                    "txn_id": txn_id,
+                    "receipt_amount": rec_amt,
+                    "entered_amount": round(float(amount), 2),
+                    "error": verify_reason,
+                }
             return {"ok": False, "error_code": "mismatch", "txn_id": txn_id, "error": verify_reason}
 
         if portal_reachable and verify_ok:
