@@ -656,7 +656,7 @@ async def verify_and_record_deposit(
                         body_bytes, txn_id, expected_name, expected_number, amount
                     )
                 else:
-                    verify_reason = "CBE Birr portal did not return a PDF receipt."
+                    verify_reason = "CBE Birr portal returned HTML instead of PDF (receipt may be expired or unavailable for auto-download)."
         else:
             verify_reason = fetch_err or "Portal unreachable"
 
@@ -860,7 +860,7 @@ async def reverify_pending_deposit(tx_id: int, bot: Optional[Any] = None) -> Tup
                 if sc2 == 200 and bb2 and (b"%PDF" in bb2[:64] or "pdf" in ct2.lower()):
                     body_bytes, content_type, is_pdf = bb2, ct2, True
         if not is_pdf:
-            return False, "CBE Birr portal did not return a PDF receipt."
+            return False, "CBE Birr portal returned HTML instead of PDF (receipt may be expired or unavailable for auto-download)."
         ok, reason = parse_cbebirr_receipt_pdf(body_bytes, txn_id, expected_name, expected_number, expected_amount)
 
     if ok:

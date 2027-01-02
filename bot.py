@@ -585,7 +585,7 @@ async def handle_deposit_amount(message: Message, state: FSMContext) -> None:
 
 @router.message(DepositStates.entering_reference)
 async def handle_deposit_reference(message: Message, state: FSMContext, bot: Bot) -> None:
-    ref = (message.text or "").strip()
+    ref = (message.text or message.caption or "").strip()
     data = await state.get_data()
     amount = float(data["amount"])
     method = data["method"]
