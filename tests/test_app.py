@@ -193,6 +193,9 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_backup_page = client.get("/admin/backup")
         assert r_backup_page.status_code == 200
+        m_backup_csrf = re.search(r'name="csrf_token" value="([^"]+)"', r_backup_page.text)
+        assert m_backup_csrf is not None
+        backup_csrf = m_backup_csrf.group(1)
 
         from config import DATA_DIR, DEFAULT_DB_PATH
         assert DATA_DIR.exists()
@@ -209,7 +212,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         # Corrupted backup file must be rejected cleanly (400) without wiping DB
         r_bad_import = client.post(
             "/admin/backup/import",
-            data={"csrf_token": settings_csrf, "confirm_password": settings.ADMIN_PASSWORD},
+            data={"csrf_token": backup_csrf, "confirm_password": settings.ADMIN_PASSWORD},
             files={"backup_file": ("bad.json", b'{"tables": {"users": "not-a-list"}}', "application/json")},
             headers={"Accept": "application/json"},
         )
@@ -219,7 +222,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         # Backup import without password confirmation must be rejected (403)
         r_nopw_import = client.post(
             "/admin/backup/import",
-            data={"csrf_token": settings_csrf},
+            data={"csrf_token": backup_csrf},
             files={"backup_file": ("backup.json", r_export.content, "application/json")},
             headers={"Accept": "application/json"},
         )
@@ -227,7 +230,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
 
         r_import = client.post(
             "/admin/backup/import",
-            data={"csrf_token": settings_csrf, "confirm_password": settings.ADMIN_PASSWORD},
+            data={"csrf_token": backup_csrf, "confirm_password": settings.ADMIN_PASSWORD},
             files={"backup_file": ("backup.json", r_export.content, "application/json")},
             follow_redirects=False,
         )
@@ -237,7 +240,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_bad_phrase = client.post(
             "/admin/backup/wipe",
             data={
-                "csrf_token": settings_csrf,
+                "csrf_token": backup_csrf,
                 "confirm_password": settings.ADMIN_PASSWORD,
                 "confirm_phrase": "NO",
             },
@@ -248,7 +251,7 @@ def test_fastapi_endpoints_and_websocket(monkeypatch):
         r_wipe = client.post(
             "/admin/backup/wipe",
             data={
-                "csrf_token": settings_csrf,
+                "csrf_token": backup_csrf,
                 "confirm_password": settings.ADMIN_PASSWORD,
                 "confirm_phrase": "WIPE ALL DATA",
             },

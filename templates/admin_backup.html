@@ -156,7 +156,7 @@
   </div>
 
   <form id="wipe-db-form" method="post" action="/admin/backup/wipe" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
     <input type="hidden" name="confirm_password" id="wipe-confirm-pw" value="" />
     <div>
       <label class="block text-[11px] font-bold jb-text-muted mb-1">Type <code class="font-mono jb-text-danger">WIPE ALL DATA</code> to confirm</label>
